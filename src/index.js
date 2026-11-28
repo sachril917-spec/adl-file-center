@@ -40,7 +40,55 @@ function adminOriginOK(req){return req.headers.get("Origin")===new URL(req.url).
 function adminCookie(value,maxAge){return ADMIN_COOKIE+"="+value+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+maxAge;}
 async function getBranches(e){try{const r=await s(e,BRANCH_CONFIG,"GET");if(r.ok){const x=await r.json();if(Array.isArray(x.branches)&&x.branches.every(v=>typeof v==="string"))return x.branches;}}catch{}return [...DEFAULT_BRANCHES];}
 async function saveBranches(e,branches){return await s(e,BRANCH_CONFIG,"PUT",JSON.stringify({branches,updatedAt:new Date().toISOString()}),{"Content-Type":"application/json"});}
-async function upload(req,e){const f=await req.formData(),file=f.get("file"),branch=f.get("branch"),type=f.get("reportType")||"Berkas";if(!(file instanceof File))return J({ok:false,error:"File belum dipilih."},400);const branches=await getBranches(e);if(!branches.includes(branch))return J({ok:false,error:"Cabang tidak valid atau sudah dihapus. Muat ulang aplikasi Cabang."},400);const d=new Date(),y=d.getUTCFullYear(),m=String(d.getUTCMonth()+1).padStart(2,"0");const k=`${y}/${m}/${clean(branch)}/${clean(type)}/${d.toISOString().replace(/[:.]/g,"-")}_${crypto.randomUUID()}_${clean(file.name)}`;const r=await s(e,k,"PUT",file.stream(),{"Content-Type":file.type||"application/octet-stream"});if(!r.ok)return J({ok:false,error:"Upload ke Backblaze gagal.",status:r.status},502);return J({ok:true,key:k,receivedAt:d.toISOString(),message:"Upload berhasil."});}
+async function upload(req,e){
+  let f;
+  try { f = await req.formData(); }
+  catch { return J({ok:false,error:"Form upload tidak terbaca. Silakan pilih ulang file."},400); }
+
+  const file=f.get("file"),branch=f.get("branch"),type=f.get("reportType")||"Berkas";
+  if(!(file instanceof File))return J({ok:false,error:"File belum dipilih."},400);
+  if(file.size<=0)return J({ok:false,error:"File kosong tidak boleh dikirim."},400);
+  if(file.size>25*1024*1024)return J({ok:false,error:"Ukuran file maksimal 25 MB."},400);
+
+  const branches=await getBranches(e);
+  if(!branches.includes(branch))return J({ok:false,error:"Cabang tidak valid atau sudah dihapus. Muat ulang aplikasi Cabang."},400);
+
+  const d=new Date(),y=d.getUTCFullYear(),m=String(d.getUTCMonth()+1).padStart(2,"0");
+  const k=`${y}/${m}/${clean(branch)}/${clean(type)}/${d.toISOString().replace(/[:.]/g,"-")}_${crypto.randomUUID()}_${clean(file.name)}`;
+
+  // Simpan byte asli, lalu hitung checksum untuk memastikan isi tidak berubah.
+  const bytes=await file.arrayBuffer();
+  const originalHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)))
+    .map(v=>v.toString(16).padStart(2,"0")).join("");
+
+  const put=await s(e,k,"PUT",bytes,{"Content-Type":file.type||"application/octet-stream"});
+  if(!put.ok)return J({ok:false,error:"Upload ke Backblaze gagal. File belum dinyatakan berhasil.",status:put.status},502);
+
+  // Verifikasi dengan membaca ulang objek dari penyimpanan, bukan hanya percaya respons PUT.
+  try {
+    const check=await s(e,k,"GET");
+    if(!check.ok)throw Error("File tersimpan tetapi gagal dibaca ulang (HTTP "+check.status+").");
+    const saved=await check.arrayBuffer();
+    if(saved.byteLength!==file.size)throw Error(`Ukuran file berubah: asli ${file.size} byte, tersimpan ${saved.byteLength} byte.`);
+    const savedHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",saved)))
+      .map(v=>v.toString(16).padStart(2,"0")).join("");
+    if(savedHash!==originalHash)throw Error("Checksum berbeda. Isi file di penyimpanan tidak sama dengan file asli.");
+  } catch(err) {
+    // Jangan pernah memberi status berhasil untuk file yang belum lolos verifikasi.
+    try { await s(e,k,"DELETE"); } catch {}
+    return J({
+      ok:false,
+      verified:false,
+      error:"FILE TIDAK LOLOS VERIFIKASI. Tidak dinyatakan berhasil dan objek bermasalah dibatalkan. "+err.message
+    },502);
+  }
+
+  return J({
+    ok:true,verified:true,key:k,receivedAt:d.toISOString(),
+    size:file.size,sha256:originalHash,
+    message:"Upload berhasil dan file sudah diverifikasi utuh."
+  });
+}
 async function list(e){const r=await s(e,"","GET");if(!r.ok)throw Error("Gagal membaca Backblaze");const x=await r.text(),a=[...x.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)];return a.map(z=>{let q=z[1],t=n=>{let m=q.match(new RegExp(`<${n}>([\\s\\S]*?)</${n}>`));return m?m[1]:""};let k=t("Key"),p=k.split("/");return{key:k,size:+t("Size")||0,modified:t("LastModified"),branch:(p[2]||"").replace(/_/g," "),reportType:(p[3]||"").replace(/_/g," "),name:p.slice(4).join("/")}}).filter(x=>/^\d{4}\/\d{2}\//.test(x.key));}
 function validFileKey(k){return typeof k==="string"&&/^\d{4}\/\d{2}\/[\p{L}\p{N}._ -]+\/[\p{L}\p{N}._ -]+\/.+$/u.test(k)&&!k.includes("..")&&!k.startsWith("__config/");}
 
@@ -50,41 +98,61 @@ function monitorText(v, max = 180) {
   return String(v ?? "").trim().slice(0, max);
 }
 
-async function monitorRead(e) {
-  // Monitoring memakai Cloudflare D1 bila binding DB_MONITOR tersedia.
-  // Ini menghindari ketergantungan pada transaksi Class B Backblaze.
-  if (e.DB_MONITOR) {
-    const row = await e.DB_MONITOR.prepare(
-      "SELECT data_json FROM device_monitor WHERE id = 1"
-    ).first();
-    if (!row || !row.data_json) return [];
-    const d = JSON.parse(row.data_json);
-    return Array.isArray(d.devices) ? d.devices : [];
-  }
-
-  // Fallback kompatibilitas untuk instalasi lama yang belum memasang D1.
-  const r = await s(e, DEVICE_MONITOR_KEY, "GET");
-  if (r.status === 404) return [];
-  if (!r.ok) throw Error("Gagal membaca data monitoring dari penyimpanan.");
-  const d = await r.json();
-  return Array.isArray(d.devices) ? d.devices : [];
+function monitorDatabase(e) {
+  return e.DB_MONITOR || e.DB_RUMAH_STATIONERY || null;
 }
 
-async function monitorWrite(e, devices) {
-  const payload = JSON.stringify({ devices, updatedAt: new Date().toISOString() });
-  if (e.DB_MONITOR) {
-    await e.DB_MONITOR.prepare(
-      "INSERT INTO device_monitor (id, data_json, updated_at) VALUES (1, ?, ?) " +
-      "ON CONFLICT(id) DO UPDATE SET data_json = excluded.data_json, updated_at = excluded.updated_at"
-    ).bind(payload, new Date().toISOString()).run();
+async function monitorEnsureTable(db) {
+  await db.prepare(
+    "CREATE TABLE IF NOT EXISTS device_monitor (id INTEGER PRIMARY KEY CHECK (id = 1), data_json TEXT NOT NULL, updated_at TEXT NOT NULL)"
+  ).run();
+}
+
+async function monitorRead(e) {
+  const db=monitorDatabase(e);
+  if(db) {
+    await monitorEnsureTable(db);
+    const row=await db.prepare(
+      "SELECT data_json FROM device_monitor WHERE id = 1"
+    ).first();
+    if(row && row.data_json) {
+      const d=JSON.parse(row.data_json);
+      return Array.isArray(d.devices)?d.devices:[];
+    }
+
+    // Migrasi otomatis dari penyimpanan B2 lama saat tabel D1 masih kosong.
+    const old=await s(e,DEVICE_MONITOR_KEY,"GET");
+    if(old.ok) {
+      const d=await old.json();
+      const devices=Array.isArray(d.devices)?d.devices:[];
+      await monitorWrite(e,devices);
+      return devices;
+    }
+    if(old.status===404)return [];
+    throw Error("Gagal membaca riwayat monitoring dari Backblaze (HTTP "+old.status+").");
+  }
+
+  const r=await s(e,DEVICE_MONITOR_KEY,"GET");
+  if(r.status===404)return [];
+  if(!r.ok)throw Error("Gagal membaca data monitoring dari penyimpanan (HTTP "+r.status+"). Periksa izin B2 atau pasang binding D1 DB_MONITOR.");
+  const d=await r.json();
+  return Array.isArray(d.devices)?d.devices:[];
+}
+
+async function monitorWrite(e,devices) {
+  const payload=JSON.stringify({devices,updatedAt:new Date().toISOString()});
+  const db=monitorDatabase(e);
+  if(db) {
+    await monitorEnsureTable(db);
+    await db.prepare(
+      "INSERT INTO device_monitor (id,data_json,updated_at) VALUES (1,?,?) " +
+      "ON CONFLICT(id) DO UPDATE SET data_json=excluded.data_json,updated_at=excluded.updated_at"
+    ).bind(payload,new Date().toISOString()).run();
     return;
   }
 
-  const r = await s(
-    e, DEVICE_MONITOR_KEY, "PUT", payload,
-    { "Content-Type": "application/json" }
-  );
-  if (!r.ok) throw Error("Gagal menyimpan data monitoring ke penyimpanan.");
+  const r=await s(e,DEVICE_MONITOR_KEY,"PUT",payload,{"Content-Type":"application/json"});
+  if(!r.ok)throw Error("Gagal menyimpan data monitoring ke penyimpanan (HTTP "+r.status+").");
 }
 
 function monitorTokenOK(req, e) {
