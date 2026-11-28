@@ -62,12 +62,16 @@ async function upload(req,e){
     .map(v=>v.toString(16).padStart(2,"0")).join("");
 
   const put=await s(e,k,"PUT",bytes,{"Content-Type":file.type||"application/octet-stream"});
-  if(!put.ok)return J({ok:false,error:"Upload ke Backblaze gagal. File belum dinyatakan berhasil.",status:put.status},502);
+  if(!put.ok)return J({ok:false,verified:false,error:put.status===403
+    ?"Backblaze menolak izin MENULIS (HTTP 403). Periksa Application Key: aktifkan writeFiles untuk bucket ADL."
+    :"Backblaze gagal menerima file (HTTP "+put.status+"). File belum dinyatakan berhasil.",status:put.status},502);
 
   // Verifikasi dengan membaca ulang objek dari penyimpanan, bukan hanya percaya respons PUT.
   try {
     const check=await s(e,k,"GET");
-    if(!check.ok)throw Error("File tersimpan tetapi gagal dibaca ulang (HTTP "+check.status+").");
+    if(!check.ok)throw Error(check.status===403
+      ?"Backblaze menolak izin MEMBACA ulang (HTTP 403). Application Key harus memiliki capability readFiles pada bucket ADL. Upload belum boleh dinyatakan berhasil."
+      :"File tersimpan tetapi gagal dibaca ulang (HTTP "+check.status+"). Periksa izin readFiles dan koneksi Backblaze.");
     const saved=await check.arrayBuffer();
     if(saved.byteLength!==file.size)throw Error(`Ukuran file berubah: asli ${file.size} byte, tersimpan ${saved.byteLength} byte.`);
     const savedHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",saved)))
@@ -75,11 +79,15 @@ async function upload(req,e){
     if(savedHash!==originalHash)throw Error("Checksum berbeda. Isi file di penyimpanan tidak sama dengan file asli.");
   } catch(err) {
     // Jangan pernah memberi status berhasil untuk file yang belum lolos verifikasi.
-    try { await s(e,k,"DELETE"); } catch {}
+    // Bersihkan objek yang gagal diverifikasi bila key memiliki izin deleteFiles.
+    // Jika DELETE ditolak, objek tetap tidak dicatat sebagai berhasil.
+    let cleanup="";
+    try { const del=await s(e,k,"DELETE"); if(!del.ok)cleanup=" Penghapusan objek sementara juga ditolak (HTTP "+del.status+"); periksa capability deleteFiles."; }
+    catch(delErr) { cleanup=" Penghapusan objek sementara gagal: "+delErr.message; }
     return J({
       ok:false,
       verified:false,
-      error:"FILE TIDAK LOLOS VERIFIKASI. Tidak dinyatakan berhasil dan objek bermasalah dibatalkan. "+err.message
+      error:"FILE BELUM TERVERIFIKASI. Tidak dinyatakan berhasil. "+err.message+cleanup
     },502);
   }
 
@@ -129,6 +137,11 @@ async function monitorRead(e) {
       return devices;
     }
     if(old.status===404)return [];
+    if(old.status===403) {
+      // D1 tetap dapat dipakai untuk perangkat baru meskipun riwayat lama B2 tidak bisa dibaca.
+      // Riwayat lama tidak dihapus; hanya tidak dapat dimigrasikan tanpa izin readFiles.
+      return [];
+    }
     throw Error("Gagal membaca riwayat monitoring dari Backblaze (HTTP "+old.status+").");
   }
 
