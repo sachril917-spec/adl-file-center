@@ -1,5 +1,5 @@
 
-const CACHE = "adl-pusat-v2";
+const CACHE = "adl-pusat-v3";
 const SHELL = [
   "/pusat/",
   "/manifest.webmanifest"
