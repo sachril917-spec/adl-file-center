@@ -272,8 +272,19 @@ sendBtn.disabled=true;let berhasil=0,gagal=0;
 try{for(let i=0;i<files.length;i++){const data=new FormData();data.append('branch',branchSelect.value);
 const detail=document.getElementById('t').value.trim();data.append('reportType',category.value);
 data.append('file',files[i]);message.textContent='Mengirim file '+(i+1)+' dari '+files.length+'...'+(detail?' Keterangan: '+detail:'');
-try{const response=await fetch('/api/upload',{method:'POST',body:data});const result=await response.json();if(!response.ok||!result.ok)gagal++;else berhasil++}catch(e){gagal++}}
-message.textContent='Selesai. Berhasil: '+berhasil+', gagal: '+gagal+'.';
+try{
+ const response=await fetch('/api/upload',{method:'POST',body:data});
+ const result=await response.json().catch(()=>({ok:false,error:'Respons server tidak terbaca.'}));
+ if(!response.ok||!result.ok||result.verified!==true){
+  gagal++;
+  message.textContent='File '+files[i].name+' GAGAL: '+(result.error||'Verifikasi keutuhan file tidak berhasil.');
+ }else{
+  berhasil++;
+  message.textContent='File '+files[i].name+' terunggah dan terverifikasi utuh ('+result.size+' byte).';
+ }
+}catch(e){gagal++;message.textContent='File '+files[i].name+' gagal dikirim: '+e.message;}
+}
+message.textContent='Selesai. Berhasil & terverifikasi: '+berhasil+', gagal/tidak utuh: '+gagal+'.';
 if(gagal===0){const sentBranch=branchSelect.value;form.reset();branchSelect.value=sentBranch;await checkSO()}
 }finally{sendBtn.disabled=false}});
 loadBranches();
