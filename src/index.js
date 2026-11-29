@@ -6,7 +6,18 @@ const J=(x,s=200)=>new Response(JSON.stringify(x),{status:s,headers:{...H,"Conte
 const clean=x=>String(x||"").trim().replace(/[^\p{L}\p{N}._ -]+/gu,"_").replace(/\s+/g,"_");
 function c(e){return new AwsClient({accessKeyId:e.B2_KEY_ID,secretAccessKey:e.B2_APPLICATION_KEY,service:"s3",region:e.B2_REGION});}
 function u(e,k=""){return e.B2_ENDPOINT.replace(/\/+$/,"")+"/"+e.B2_BUCKET+(k?"/"+k.split("/").map(encodeURIComponent).join("/"):"");}
-async function s(e,k,method,body,headers={}){return c(e).fetch(u(e,k),{method,headers,body});}
+async function s(e,k,method,body,headers={}){
+  const attempts=method==="GET"?3:1;let lastError;
+  for(let attempt=0;attempt<attempts;attempt++){
+    try{const response=await c(e).fetch(u(e,k),{method,headers,body});
+      if(response.ok||![408,429,500,502,503,504].includes(response.status)||attempt===attempts-1)return response;
+      lastError=new Error("Backblaze sementara gagal (HTTP "+response.status+").");
+      try{await response.body?.cancel()}catch{}
+    }catch(err){lastError=err;if(attempt===attempts-1)throw err;}
+    await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)));
+  }
+  throw lastError||new Error("Gagal membaca penyimpanan Backblaze.");
+}
 const ADMIN_COOKIE="__Host-adl_admin",ADMIN_SESSION_SECONDS=8*60*60;
 const ADMIN_PASSWORD_KEY="__config/admin-password.json";
 const ADMIN_PBKDF2_ITERATIONS=210000;
@@ -97,21 +108,7 @@ async function upload(req,e){
     message:"Upload berhasil dan file sudah diverifikasi utuh."
   });
 }
-async function list(e){
-  // Diagnostic aman: tidak pernah mencatat atau mengembalikan nilai secret.
-  const missing=["B2_KEY_ID","B2_APPLICATION_KEY","B2_BUCKET","B2_ENDPOINT","B2_REGION"].filter(k=>!e[k]);
-  if(missing.length)throw Object.assign(new Error("Konfigurasi Backblaze belum lengkap: "+missing.join(", ")), {stage:"b2_config"});
-  let r;
-  try { r=await s(e,"","GET"); }
-  catch(err) { throw Object.assign(new Error("Permintaan ke Backblaze gagal: "+(err?.message||String(err))), {stage:"b2_request"}); }
-  if(!r.ok){
-    let detail="";
-    try { detail=(await r.text()).replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,700); } catch {}
-    throw Object.assign(new Error("Backblaze List Bucket ditolak (HTTP "+r.status+")"+(detail?": "+detail:"")), {stage:"b2_list",status:r.status});
-  }
-  const x=await r.text(),a=[...x.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)];
-  return a.map(z=>{let q=z[1],t=n=>{let m=q.match(new RegExp(`<${n}>([\\s\\S]*?)</${n}>`));return m?m[1]:""};let k=t("Key"),p=k.split("/");return{key:k,size:+t("Size")||0,modified:t("LastModified"),branch:(p[2]||"").replace(/_/g," "),reportType:(p[3]||"").replace(/_/g," "),name:p.slice(4).join("/")}}).filter(x=>/^\d{4}\/\d{2}\//.test(x.key));
-}
+async function list(e){const r=await s(e,"","GET");if(!r.ok)throw Error("Gagal membaca Backblaze");const x=await r.text(),a=[...x.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)];return a.map(z=>{let q=z[1],t=n=>{let m=q.match(new RegExp(`<${n}>([\\s\\S]*?)</${n}>`));return m?m[1]:""};let k=t("Key"),p=k.split("/");return{key:k,size:+t("Size")||0,modified:t("LastModified"),branch:(p[2]||"").replace(/_/g," "),reportType:(p[3]||"").replace(/_/g," "),name:p.slice(4).join("/")}}).filter(x=>/^\d{4}\/\d{2}\//.test(x.key));}
 function validFileKey(k){return typeof k==="string"&&/^\d{4}\/\d{2}\/[\p{L}\p{N}._ -]+\/[\p{L}\p{N}._ -]+\/.+$/u.test(k)&&!k.includes("..")&&!k.startsWith("__config/");}
 
 const DEVICE_MONITOR_KEY = "__config/device-monitor.json";
@@ -400,16 +397,6 @@ if(p==="/api/daily-motivation"&&req.method==="GET"){
   return J({ok:true,record,message:"SO Final berhasil disimpan."});
  }
 
- if(p==="/api/inbox"){
-  let valid;
-  try { valid=await adminSessionValid(req,e); }
-  catch(err) { console.error("[ADL_DIAG] api/inbox admin_session:",err?.message||String(err)); return J({ok:false,error:"Pemeriksaan sesi admin gagal.",stage:"admin_session",detail:err?.message||String(err)},500); }
-  if(!valid)return J({ok:false,error:"Admin belum login."},401);
-  let f;
-  try { f=await list(e); }
-  catch(err) { console.error("[ADL_DIAG] api/inbox",err?.stage||"list",err?.status||"",err?.message||String(err)); return J({ok:false,error:err?.message||"Gagal memuat daftar berkas.",stage:err?.stage||"inbox_list",status:err?.status||null},502); }
-  f.sort((a,b)=>String(b.modified).localeCompare(String(a.modified)));
-  return J({ok:true,files:f});
-}
- if(p==="/api/download"){const k=url.searchParams.get("key");if(!k||k.includes(".."))return new Response("Bad key",{status:400});const r=await s(e,k,"GET");const h=new Headers(r.headers);for(const[a,b]of Object.entries(H))h.set(a,b);h.set("Cache-Control","no-store");return new Response(r.body,{status:r.status,headers:h});}
+ if(p==="/api/inbox"){if(!await adminSessionValid(req,e))return J({ok:false,error:"Admin belum login."},401);let f=await list(e);f.sort((a,b)=>String(b.modified).localeCompare(String(a.modified)));return J({ok:true,files:f});}
+ if(p==="/api/download"){const k=url.searchParams.get("key");if(!k||k.includes(".."))return new Response("Bad key",{status:400});const r=await s(e,k,"GET");if(!r.ok){let detail="";try{detail=(await r.text()).slice(0,700)}catch{}return new Response("Backblaze gagal mengambil berkas. HTTP "+r.status+(detail?" — "+detail:""),{status:r.status,headers:{...H,"Content-Type":"text/plain;charset=utf-8","Cache-Control":"no-store"}});}const h=new Headers(r.headers);for(const[a,b]of Object.entries(H))h.set(a,b);h.set("Cache-Control","no-store");return new Response(r.body,{status:r.status,headers:h});}
 }catch(err){return J({ok:false,error:err.message},500)}return e.ASSETS.fetch(req);}};
