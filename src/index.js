@@ -73,6 +73,7 @@ async function upload(req,e){
     .map(v=>v.toString(16).padStart(2,"0")).join("");
 
   const put=await s(e,k,"PUT",bytes,{"Content-Type":file.type||"application/octet-stream","x-amz-meta-adl-sha256":originalHash});
+  if(put.ok){await cacheDelete(e,"listing");await cacheDelete(e,"file",k);}
   if(!put.ok)return J({ok:false,verified:false,error:put.status===403
     ?"Backblaze menolak izin MENULIS (HTTP 403). Periksa Application Key: aktifkan writeFiles untuk bucket ADL."
     :"Backblaze gagal menerima file (HTTP "+put.status+"). File belum dinyatakan berhasil.",status:put.status},502);
@@ -107,7 +108,32 @@ async function upload(req,e){
     message:"Upload berhasil dan file sudah diverifikasi utuh."
   });
 }
-async function list(e){const r=await s(e,"","GET");if(!r.ok)throw Error("Gagal membaca Backblaze");const x=await r.text(),a=[...x.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)];return a.map(z=>{let q=z[1],t=n=>{let m=q.match(new RegExp(`<${n}>([\\s\\S]*?)</${n}>`));return m?m[1]:""};let k=t("Key"),p=k.split("/");return{key:k,size:+t("Size")||0,modified:t("LastModified"),branch:(p[2]||"").replace(/_/g," "),reportType:(p[3]||"").replace(/_/g," "),name:p.slice(4).join("/")}}).filter(x=>/^\d{4}\/\d{2}\//.test(x.key));}
+function cacheKey(e,kind,key=""){
+  const bucket=encodeURIComponent(String(e.B2_BUCKET||""));
+  return new Request(`https://adl-edge-cache.invalid/${bucket}/${kind}/${encodeURIComponent(key)}`);
+}
+async function cacheGet(e,kind,key=""){
+  try{return await caches.default.match(cacheKey(e,kind,key));}catch{return null;}
+}
+async function cachePut(e,kind,key,response,seconds){
+  try{const headers=new Headers(response.headers);headers.set("Cache-Control",`public, max-age=${seconds}`);await caches.default.put(cacheKey(e,kind,key),new Response(await response.clone().arrayBuffer(),{status:response.status,headers}));}catch{}
+}
+async function cacheDelete(e,kind,key=""){
+  try{await caches.default.delete(cacheKey(e,kind,key));}catch{}
+}
+async function list(e){
+  const cached=await cacheGet(e,"listing");
+  let x;
+  if(cached){x=await cached.text();}
+  else{
+    const r=await s(e,"","GET");
+    if(!r.ok)throw Error("Gagal membaca Backblaze (HTTP "+r.status+")");
+    x=await r.text();
+    await cachePut(e,"listing","",new Response(x,{headers:{"Content-Type":"application/xml"}}),60);
+  }
+  const a=[...x.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)];
+  return a.map(z=>{let q=z[1],t=n=>{let m=q.match(new RegExp(`<${n}>([\\s\\S]*?)</${n}>`));return m?m[1]:""};let k=t("Key"),p=k.split("/");return{key:k,size:+t("Size")||0,modified:t("LastModified"),branch:(p[2]||"").replace(/_/g," "),reportType:(p[3]||"").replace(/_/g," "),name:p.slice(4).join("/")}}).filter(x=>/^\d{4}\/\d{2}\//.test(x.key));
+}
 function validFileKey(k){return typeof k==="string"&&/^\d{4}\/\d{2}\/[\p{L}\p{N}._ -]+\/[\p{L}\p{N}._ -]+\/.+$/u.test(k)&&!k.includes("..")&&!k.startsWith("__config/");}
 
 const DEVICE_MONITOR_KEY = "__config/device-monitor.json";
@@ -315,7 +341,7 @@ if(p==="/api/daily-motivation"&&req.method==="GET"){
    return new Response(JSON.stringify({ok:true,message:"Kata sandi berhasil diubah. Silakan login kembali."}),{headers:{...H,"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","Set-Cookie":adminCookie("",0)}});
  }
  if(p==="/api/admin/branches"&&req.method==="POST"){let d;try{d=await req.json()}catch{return J({ok:false,error:"Data tidak valid."},400)}const branches=await getBranches(e),name=String(d.name||"").trim().replace(/\s+/g," ");if(!name||name.length>80||/[<>]/.test(name))return J({ok:false,error:"Nama cabang harus 1–80 karakter."},400);const norm=x=>x.toLocaleLowerCase("id-ID");if(d.action==="add"){if(branches.some(b=>norm(b)===norm(name)))return J({ok:false,error:"Nama cabang sudah ada."},409);if(branches.length>=100)return J({ok:false,error:"Maksimal 100 cabang."},400);branches.push(name);}else if(d.action==="remove"){const i=branches.findIndex(b=>norm(b)===norm(name));if(i<0)return J({ok:false,error:"Cabang tidak ditemukan."},404);branches.splice(i,1);}else return J({ok:false,error:"Aksi tidak valid."},400);const r=await saveBranches(e,branches);if(!r.ok)return J({ok:false,error:"Gagal menyimpan daftar cabang di Backblaze.",status:r.status},502);return J({ok:true,branches,message:d.action==="add"?"Cabang ditambahkan.":"Cabang dihapus dari daftar."});}
- if(p==="/api/admin/delete-file"&&req.method==="POST"){let d;try{d=await req.json()}catch{return J({ok:false,error:"Data tidak valid."},400)}const key=d.key;if(!validFileKey(key))return J({ok:false,error:"Kunci berkas tidak valid."},400);const r=await s(e,key,"DELETE");if(!r.ok&&r.status!==404)return J({ok:false,error:"Backblaze gagal menghapus berkas.",status:r.status},502);return J({ok:true,key,message:"Berkas dihapus dari penyimpanan."});}
+ if(p==="/api/admin/delete-file"&&req.method==="POST"){let d;try{d=await req.json()}catch{return J({ok:false,error:"Data tidak valid."},400)}const key=d.key;if(!validFileKey(key))return J({ok:false,error:"Kunci berkas tidak valid."},400);const r=await s(e,key,"DELETE");if(!r.ok&&r.status!==404)return J({ok:false,error:"Backblaze gagal menghapus berkas.",status:r.status},502);await cacheDelete(e,"listing");await cacheDelete(e,"file",key);return J({ok:true,key,message:"Berkas dihapus dari penyimpanan."});}
  if(p==="/api/upload"&&req.method==="POST")return await upload(req,e);
  if(p==="/api/so-status"&&req.method==="GET"){const year=url.searchParams.get("year")||String(new Date().getUTCFullYear()),month=url.searchParams.get("month")||String(new Date().getUTCMonth()+1).padStart(2,"0");if(!/^\d{4}$/.test(year)||! /^(0[1-9]|1[0-2])$/.test(month))return J({ok:false,error:"Periode tidak valid."},400);const prefix=`${year}/${month}/`,files=await list(e),norm=v=>String(v||"").replace(/_/g," ").replace(/\s+/g," ").trim().toLowerCase(),sent=new Set(files.filter(f=>String(f.key||"").startsWith(prefix)&&["file_so","file so","fileso"].includes(String(f.reportType||"").trim().toLowerCase())).map(f=>norm(f.branch)));const branches=await getBranches(e);return J({ok:true,year,month,branches:branches.map(branch=>({branch,sent:sent.has(norm(branch))}))});}
 
@@ -403,6 +429,8 @@ if(p==="/api/daily-motivation"&&req.method==="GET"){
    // Buffer file sepenuhnya sebelum dikirim ke browser. Ini mencegah respons
    // sukses palsu ketika stream Backblaze terputus di tengah pengiriman.
    let last="Kesalahan tidak diketahui";
+   const cachedFile=await cacheGet(e,"file",k);
+   if(cachedFile)return new Response(cachedFile.body,{status:cachedFile.status,headers:cachedFile.headers});
    for(let attempt=1;attempt<=3;attempt++){
      let r;
      try{
@@ -415,8 +443,10 @@ if(p==="/api/daily-motivation"&&req.method==="GET"){
          if(expected>0&&bytes.byteLength!==expected)throw Error("Ukuran data dari Backblaze tidak lengkap (seharusnya "+expected+" byte, diterima "+bytes.byteLength+" byte).");
          if(bytes.byteLength===0)throw Error("Backblaze mengembalikan file kosong.");
          if(checksum){const actual=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))).map(v=>v.toString(16).padStart(2,"0")).join("");if(actual!==checksum)throw Error("Checksum SHA-256 tidak cocok. File dipertahankan; unduhan dibatalkan demi keamanan.");}
-         const h=new Headers(r.headers);for(const[a,b]of Object.entries(H))h.set(a,b);h.set("Cache-Control","no-store");h.set("Content-Length",String(bytes.byteLength));
-         return new Response(bytes,{status:200,headers:h});
+         const h=new Headers(r.headers);for(const[a,b]of Object.entries(H))h.set(a,b);h.set("Cache-Control","public, max-age=3600");h.set("Content-Length",String(bytes.byteLength));
+         const result=new Response(bytes,{status:200,headers:h});
+         await cachePut(e,"file",k,result,3600);
+         return result;
        }
      }catch(err){last=err.message||String(err);if(attempt===3)return new Response("File gagal dibaca utuh setelah 3 percobaan. "+last,{status:502,headers:{...H,"Content-Type":"text/plain;charset=utf-8","Cache-Control":"no-store"}});}
      await new Promise(resolve=>setTimeout(resolve,300*attempt));
