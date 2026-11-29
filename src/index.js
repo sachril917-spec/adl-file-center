@@ -97,7 +97,21 @@ async function upload(req,e){
     message:"Upload berhasil dan file sudah diverifikasi utuh."
   });
 }
-async function list(e){const r=await s(e,"","GET");if(!r.ok)throw Error("Gagal membaca Backblaze");const x=await r.text(),a=[...x.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)];return a.map(z=>{let q=z[1],t=n=>{let m=q.match(new RegExp(`<${n}>([\\s\\S]*?)</${n}>`));return m?m[1]:""};let k=t("Key"),p=k.split("/");return{key:k,size:+t("Size")||0,modified:t("LastModified"),branch:(p[2]||"").replace(/_/g," "),reportType:(p[3]||"").replace(/_/g," "),name:p.slice(4).join("/")}}).filter(x=>/^\d{4}\/\d{2}\//.test(x.key));}
+async function list(e){
+  // Diagnostic aman: tidak pernah mencatat atau mengembalikan nilai secret.
+  const missing=["B2_KEY_ID","B2_APPLICATION_KEY","B2_BUCKET","B2_ENDPOINT","B2_REGION"].filter(k=>!e[k]);
+  if(missing.length)throw Object.assign(new Error("Konfigurasi Backblaze belum lengkap: "+missing.join(", ")), {stage:"b2_config"});
+  let r;
+  try { r=await s(e,"","GET"); }
+  catch(err) { throw Object.assign(new Error("Permintaan ke Backblaze gagal: "+(err?.message||String(err))), {stage:"b2_request"}); }
+  if(!r.ok){
+    let detail="";
+    try { detail=(await r.text()).replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,700); } catch {}
+    throw Object.assign(new Error("Backblaze List Bucket ditolak (HTTP "+r.status+")"+(detail?": "+detail:"")), {stage:"b2_list",status:r.status});
+  }
+  const x=await r.text(),a=[...x.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)];
+  return a.map(z=>{let q=z[1],t=n=>{let m=q.match(new RegExp(`<${n}>([\\s\\S]*?)</${n}>`));return m?m[1]:""};let k=t("Key"),p=k.split("/");return{key:k,size:+t("Size")||0,modified:t("LastModified"),branch:(p[2]||"").replace(/_/g," "),reportType:(p[3]||"").replace(/_/g," "),name:p.slice(4).join("/")}}).filter(x=>/^\d{4}\/\d{2}\//.test(x.key));
+}
 function validFileKey(k){return typeof k==="string"&&/^\d{4}\/\d{2}\/[\p{L}\p{N}._ -]+\/[\p{L}\p{N}._ -]+\/.+$/u.test(k)&&!k.includes("..")&&!k.startsWith("__config/");}
 
 const DEVICE_MONITOR_KEY = "__config/device-monitor.json";
@@ -386,6 +400,16 @@ if(p==="/api/daily-motivation"&&req.method==="GET"){
   return J({ok:true,record,message:"SO Final berhasil disimpan."});
  }
 
- if(p==="/api/inbox"){if(!await adminSessionValid(req,e))return J({ok:false,error:"Admin belum login."},401);let f=await list(e);f.sort((a,b)=>String(b.modified).localeCompare(String(a.modified)));return J({ok:true,files:f});}
+ if(p==="/api/inbox"){
+  let valid;
+  try { valid=await adminSessionValid(req,e); }
+  catch(err) { console.error("[ADL_DIAG] api/inbox admin_session:",err?.message||String(err)); return J({ok:false,error:"Pemeriksaan sesi admin gagal.",stage:"admin_session",detail:err?.message||String(err)},500); }
+  if(!valid)return J({ok:false,error:"Admin belum login."},401);
+  let f;
+  try { f=await list(e); }
+  catch(err) { console.error("[ADL_DIAG] api/inbox",err?.stage||"list",err?.status||"",err?.message||String(err)); return J({ok:false,error:err?.message||"Gagal memuat daftar berkas.",stage:err?.stage||"inbox_list",status:err?.status||null},502); }
+  f.sort((a,b)=>String(b.modified).localeCompare(String(a.modified)));
+  return J({ok:true,files:f});
+}
  if(p==="/api/download"){const k=url.searchParams.get("key");if(!k||k.includes(".."))return new Response("Bad key",{status:400});const r=await s(e,k,"GET");const h=new Headers(r.headers);for(const[a,b]of Object.entries(H))h.set(a,b);h.set("Cache-Control","no-store");return new Response(r.body,{status:r.status,headers:h});}
 }catch(err){return J({ok:false,error:err.message},500)}return e.ASSETS.fetch(req);}};
