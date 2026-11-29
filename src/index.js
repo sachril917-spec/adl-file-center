@@ -72,7 +72,7 @@ async function upload(req,e){
   const originalHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)))
     .map(v=>v.toString(16).padStart(2,"0")).join("");
 
-  const put=await s(e,k,"PUT",bytes,{"Content-Type":file.type||"application/octet-stream"});
+  const put=await s(e,k,"PUT",bytes,{"Content-Type":file.type||"application/octet-stream","x-amz-meta-adl-sha256":originalHash});
   if(!put.ok)return J({ok:false,verified:false,error:put.status===403
     ?"Backblaze menolak izin MENULIS (HTTP 403). Periksa Application Key: aktifkan writeFiles untuk bucket ADL."
     :"Backblaze gagal menerima file (HTTP "+put.status+"). File belum dinyatakan berhasil.",status:put.status},502);
@@ -89,16 +89,15 @@ async function upload(req,e){
       .map(v=>v.toString(16).padStart(2,"0")).join("");
     if(savedHash!==originalHash)throw Error("Checksum berbeda. Isi file di penyimpanan tidak sama dengan file asli.");
   } catch(err) {
-    // Jangan pernah memberi status berhasil untuk file yang belum lolos verifikasi.
-    // Bersihkan objek yang gagal diverifikasi bila key memiliki izin deleteFiles.
-    // Jika DELETE ditolak, objek tetap tidak dicatat sebagai berhasil.
-    let cleanup="";
-    try { const del=await s(e,k,"DELETE"); if(!del.ok)cleanup=" Penghapusan objek sementara juga ditolak (HTTP "+del.status+"); periksa capability deleteFiles."; }
-    catch(delErr) { cleanup=" Penghapusan objek sementara gagal: "+delErr.message; }
+    // Pertahankan objek yang sudah diunggah. Jangan hapus otomatis saat
+    // verifikasi baca-ulang gagal; admin dapat memeriksa dan memulihkannya.
     return J({
       ok:false,
       verified:false,
-      error:"FILE BELUM TERVERIFIKASI. Tidak dinyatakan berhasil. "+err.message+cleanup
+      key:k,
+      size:file.size,
+      sha256:originalHash,
+      error:"FILE SUDAH DIKIRIM KE PENYIMPANAN, TETAPI BELUM TERVERIFIKASI. File dipertahankan dan tidak dihapus otomatis. "+err.message
     },502);
   }
 
@@ -398,5 +397,30 @@ if(p==="/api/daily-motivation"&&req.method==="GET"){
  }
 
  if(p==="/api/inbox"){if(!await adminSessionValid(req,e))return J({ok:false,error:"Admin belum login."},401);let f=await list(e);f.sort((a,b)=>String(b.modified).localeCompare(String(a.modified)));return J({ok:true,files:f});}
- if(p==="/api/download"){const k=url.searchParams.get("key");if(!k||k.includes(".."))return new Response("Bad key",{status:400});const r=await s(e,k,"GET");if(!r.ok){let detail="";try{detail=(await r.text()).slice(0,700)}catch{}return new Response("Backblaze gagal mengambil berkas. HTTP "+r.status+(detail?" — "+detail:""),{status:r.status,headers:{...H,"Content-Type":"text/plain;charset=utf-8","Cache-Control":"no-store"}});}const h=new Headers(r.headers);for(const[a,b]of Object.entries(H))h.set(a,b);h.set("Cache-Control","no-store");return new Response(r.body,{status:r.status,headers:h});}
+ if(p==="/api/download"){
+   const k=url.searchParams.get("key");
+   if(!k||k.includes(".."))return new Response("Bad key",{status:400});
+   // Buffer file sepenuhnya sebelum dikirim ke browser. Ini mencegah respons
+   // sukses palsu ketika stream Backblaze terputus di tengah pengiriman.
+   let last="Kesalahan tidak diketahui";
+   for(let attempt=1;attempt<=3;attempt++){
+     let r;
+     try{
+       r=await s(e,k,"GET");
+       if(!r.ok){let detail="";try{detail=(await r.text()).slice(0,500)}catch{}last="Backblaze HTTP "+r.status+(detail?" — "+detail:"");if(![408,429,500,502,503,504].includes(r.status)||attempt===3)return new Response(last,{status:r.status,headers:{...H,"Content-Type":"text/plain;charset=utf-8","Cache-Control":"no-store"}});}
+       else {
+         const expected=Number(r.headers.get("content-length")||0);
+         const checksum=(r.headers.get("x-amz-meta-adl-sha256")||"").toLowerCase();
+         const bytes=await r.arrayBuffer();
+         if(expected>0&&bytes.byteLength!==expected)throw Error("Ukuran data dari Backblaze tidak lengkap (seharusnya "+expected+" byte, diterima "+bytes.byteLength+" byte).");
+         if(bytes.byteLength===0)throw Error("Backblaze mengembalikan file kosong.");
+         if(checksum){const actual=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))).map(v=>v.toString(16).padStart(2,"0")).join("");if(actual!==checksum)throw Error("Checksum SHA-256 tidak cocok. File dipertahankan; unduhan dibatalkan demi keamanan.");}
+         const h=new Headers(r.headers);for(const[a,b]of Object.entries(H))h.set(a,b);h.set("Cache-Control","no-store");h.set("Content-Length",String(bytes.byteLength));
+         return new Response(bytes,{status:200,headers:h});
+       }
+     }catch(err){last=err.message||String(err);if(attempt===3)return new Response("File gagal dibaca utuh setelah 3 percobaan. "+last,{status:502,headers:{...H,"Content-Type":"text/plain;charset=utf-8","Cache-Control":"no-store"}});}
+     await new Promise(resolve=>setTimeout(resolve,300*attempt));
+   }
+   return new Response("File gagal dibaca utuh. "+last,{status:502,headers:{...H,"Content-Type":"text/plain;charset=utf-8","Cache-Control":"no-store"}});
+ }
 }catch(err){return J({ok:false,error:err.message},500)}return e.ASSETS.fetch(req);}};
