@@ -25,7 +25,7 @@ function bytesToHex(bytes){return Array.from(new Uint8Array(bytes)).map(b=>b.toS
 function hexToBytes(hex){if(typeof hex!=="string"||!/^(?:[a-f0-9]{2})+$/i.test(hex))return null;return new Uint8Array(hex.match(/.{2}/g).map(v=>parseInt(v,16)));}
 async function adminMac(secret,message){const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return bytesToHex(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(message)));}
 async function deriveAdminPassword(password,salt,iterations=ADMIN_PBKDF2_ITERATIONS){const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);return bytesToHex(await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations,hash:"SHA-256"},material,256));}
-async function getAdminCredential(env){
+async function getAdminCredentialUncached(env){
   // Gunakan credential tersimpan di Backblaze jika dapat dibaca.
   // Jika pembacaan gagal (mis. batas Class B), gunakan Secret ADMIN_PASSWORD
   // sebagai cadangan agar login dan validasi sesi tidak ikut terkunci.
@@ -45,12 +45,24 @@ async function getAdminCredential(env){
     throw err;
   }
 }
+async function getAdminCredential(env){
+  const cached=await cacheGet(env,"admin-credential");
+  if(cached){try{return await cached.json();}catch{}}
+  const credential=await getAdminCredentialUncached(env);
+  if(credential)await cachePut(env,"admin-credential","",J(credential),60);
+  return credential;
+}
 async function verifyAdminPassword(input,credential){if(typeof input!=="string"||!credential||input.length>1024)return false;if(credential.mode==="legacy")return input===credential.password;const salt=hexToBytes(credential.salt);if(!salt||!Number.isInteger(credential.iterations)||credential.iterations<100000||credential.iterations>1000000)return false;const actual=hexToBytes(await deriveAdminPassword(input,salt,credential.iterations)),expected=hexToBytes(credential.hash);if(!actual||!expected||actual.length!==expected.length)return false;let diff=0;for(let i=0;i<actual.length;i++)diff|=actual[i]^expected[i];return diff===0;}
 async function adminSessionRole(req,env){const cookies=req.headers.get("Cookie")||"",item=cookies.split(";").map(x=>x.trim()).find(x=>x.startsWith(ADMIN_COOKIE+"="));if(!item)return null;const parts=item.slice(ADMIN_COOKIE.length+1).split(".");if(parts.length!==3||!/^[0-9]+$/.test(parts[0])||!["main","limited"].includes(parts[1])||!/^[a-f0-9]{64}$/.test(parts[2]))return null;const exp=Number(parts[0]),now=Math.floor(Date.now()/1000);if(!Number.isSafeInteger(exp)||exp<=now||exp>now+ADMIN_SESSION_SECONDS)return null;const credential=await getAdminCredential(env);if(!credential)return null;const secret=credential.mode==="pbkdf2"?"adl-pbkdf2:"+credential.hash:credential.password;const expected=await adminMac(secret,"adl-admin-v2:"+parts[0]+":"+parts[1]);return parts[2]===expected?parts[1]:null;}async function adminSessionValid(req,env){return !!(await adminSessionRole(req,env));}
 function adminOriginOK(req){return req.headers.get("Origin")===new URL(req.url).origin;}
 function adminCookie(value,maxAge){return ADMIN_COOKIE+"="+value+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+maxAge;}
-async function getBranches(e){try{const r=await s(e,BRANCH_CONFIG,"GET");if(r.ok){const x=await r.json();if(Array.isArray(x.branches)&&x.branches.every(v=>typeof v==="string"))return x.branches;}}catch{}return [...DEFAULT_BRANCHES];}
-async function saveBranches(e,branches){return await s(e,BRANCH_CONFIG,"PUT",JSON.stringify({branches,updatedAt:new Date().toISOString()}),{"Content-Type":"application/json"});}
+async function getBranches(e){
+  const cached=await cacheGet(e,"branches");
+  if(cached){try{return await cached.json();}catch{}}
+  try{const r=await s(e,BRANCH_CONFIG,"GET");if(r.ok){const x=await r.json();if(Array.isArray(x.branches)&&x.branches.every(v=>typeof v==="string")){await cachePut(e,"branches","",J(x.branches),60);return x.branches;}}}catch{}
+  return [...DEFAULT_BRANCHES];
+}
+async function saveBranches(e,branches){const r=await s(e,BRANCH_CONFIG,"PUT",JSON.stringify({branches,updatedAt:new Date().toISOString()}),{"Content-Type":"application/json"});if(r.ok)await cacheDelete(e,"branches");return r;}
 async function upload(req,e){
   let f;
   try { f = await req.formData(); }
@@ -108,18 +120,31 @@ async function upload(req,e){
     message:"Upload berhasil dan file sudah diverifikasi utuh."
   });
 }
+// Cache isolate-local: tidak membutuhkan kartu, R2, KV, atau binding baru.
+// Bersifat sementara per Worker isolate; Backblaze tetap menjadi sumber data utama.
+const ADL_EDGE_CACHE = new Map();
 function cacheKey(e,kind,key=""){
-  const bucket=encodeURIComponent(String(e.B2_BUCKET||""));
-  return new Request(`https://adl-edge-cache.invalid/${bucket}/${kind}/${encodeURIComponent(key)}`);
+  return `${String(e.B2_BUCKET||"")}|${kind}|${String(key)}`;
 }
 async function cacheGet(e,kind,key=""){
-  try{return await caches.default.match(cacheKey(e,kind,key));}catch{return null;}
+  try{
+    const id=cacheKey(e,kind,key), item=ADL_EDGE_CACHE.get(id);
+    if(!item)return null;
+    if(item.expires<=Date.now()){ADL_EDGE_CACHE.delete(id);return null;}
+    return new Response(item.body.slice(0),{status:item.status,headers:item.headers});
+  }catch{return null;}
 }
 async function cachePut(e,kind,key,response,seconds){
-  try{const headers=new Headers(response.headers);headers.set("Cache-Control",`public, max-age=${seconds}`);await caches.default.put(cacheKey(e,kind,key),new Response(await response.clone().arrayBuffer(),{status:response.status,headers}));}catch{}
+  try{
+    const body=await response.clone().arrayBuffer();
+    const id=cacheKey(e,kind,key);
+    ADL_EDGE_CACHE.set(id,{body,status:response.status,headers:[...response.headers.entries()],expires:Date.now()+seconds*1000});
+    // Batasi memori isolate; hapus entri tertua jika terlalu banyak.
+    while(ADL_EDGE_CACHE.size>100){ADL_EDGE_CACHE.delete(ADL_EDGE_CACHE.keys().next().value);}
+  }catch{}
 }
 async function cacheDelete(e,kind,key=""){
-  try{await caches.default.delete(cacheKey(e,kind,key));}catch{}
+  try{ADL_EDGE_CACHE.delete(cacheKey(e,kind,key));}catch{}
 }
 async function list(e){
   const cached=await cacheGet(e,"listing");
