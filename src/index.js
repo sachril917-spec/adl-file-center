@@ -6,7 +6,18 @@ const J=(x,s=200)=>new Response(JSON.stringify(x),{status:s,headers:{...H,"Conte
 const clean=x=>String(x||"").trim().replace(/[^\p{L}\p{N}._ -]+/gu,"_").replace(/\s+/g,"_");
 function c(e){return new AwsClient({accessKeyId:e.B2_KEY_ID,secretAccessKey:e.B2_APPLICATION_KEY,service:"s3",region:e.B2_REGION});}
 function u(e,k=""){return e.B2_ENDPOINT.replace(/\/+$/,"")+"/"+e.B2_BUCKET+(k?"/"+k.split("/").map(encodeURIComponent).join("/"):"");}
-async function s(e,k,method,body,headers={}){return c(e).fetch(u(e,k),{method,headers,body});}
+async function s(e,k,method,body,headers={}){
+  const attempts=method==="GET"?3:1;let lastError;
+  for(let attempt=0;attempt<attempts;attempt++){
+    try{const response=await c(e).fetch(u(e,k),{method,headers,body});
+      if(response.ok||![408,429,500,502,503,504].includes(response.status)||attempt===attempts-1)return response;
+      lastError=new Error("Backblaze sementara gagal (HTTP "+response.status+").");
+      try{await response.body?.cancel()}catch{}
+    }catch(err){lastError=err;if(attempt===attempts-1)throw err;}
+    await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)));
+  }
+  throw lastError||new Error("Gagal membaca penyimpanan Backblaze.");
+}
 const ADMIN_COOKIE="__Host-adl_admin",ADMIN_SESSION_SECONDS=8*60*60;
 const ADMIN_PASSWORD_KEY="__config/admin-password.json";
 const ADMIN_PBKDF2_ITERATIONS=210000;
@@ -14,7 +25,7 @@ function bytesToHex(bytes){return Array.from(new Uint8Array(bytes)).map(b=>b.toS
 function hexToBytes(hex){if(typeof hex!=="string"||!/^(?:[a-f0-9]{2})+$/i.test(hex))return null;return new Uint8Array(hex.match(/.{2}/g).map(v=>parseInt(v,16)));}
 async function adminMac(secret,message){const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return bytesToHex(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(message)));}
 async function deriveAdminPassword(password,salt,iterations=ADMIN_PBKDF2_ITERATIONS){const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);return bytesToHex(await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations,hash:"SHA-256"},material,256));}
-async function getAdminCredential(env){
+async function getAdminCredentialUncached(env){
   // Gunakan credential tersimpan di Backblaze jika dapat dibaca.
   // Jika pembacaan gagal (mis. batas Class B), gunakan Secret ADMIN_PASSWORD
   // sebagai cadangan agar login dan validasi sesi tidak ikut terkunci.
@@ -34,12 +45,24 @@ async function getAdminCredential(env){
     throw err;
   }
 }
+async function getAdminCredential(env){
+  const cached=await cacheGet(env,"admin-credential");
+  if(cached){try{return await cached.json();}catch{}}
+  const credential=await getAdminCredentialUncached(env);
+  if(credential)await cachePut(env,"admin-credential","",J(credential),60);
+  return credential;
+}
 async function verifyAdminPassword(input,credential){if(typeof input!=="string"||!credential||input.length>1024)return false;if(credential.mode==="legacy")return input===credential.password;const salt=hexToBytes(credential.salt);if(!salt||!Number.isInteger(credential.iterations)||credential.iterations<100000||credential.iterations>1000000)return false;const actual=hexToBytes(await deriveAdminPassword(input,salt,credential.iterations)),expected=hexToBytes(credential.hash);if(!actual||!expected||actual.length!==expected.length)return false;let diff=0;for(let i=0;i<actual.length;i++)diff|=actual[i]^expected[i];return diff===0;}
 async function adminSessionRole(req,env){const cookies=req.headers.get("Cookie")||"",item=cookies.split(";").map(x=>x.trim()).find(x=>x.startsWith(ADMIN_COOKIE+"="));if(!item)return null;const parts=item.slice(ADMIN_COOKIE.length+1).split(".");if(parts.length!==3||!/^[0-9]+$/.test(parts[0])||!["main","limited"].includes(parts[1])||!/^[a-f0-9]{64}$/.test(parts[2]))return null;const exp=Number(parts[0]),now=Math.floor(Date.now()/1000);if(!Number.isSafeInteger(exp)||exp<=now||exp>now+ADMIN_SESSION_SECONDS)return null;const credential=await getAdminCredential(env);if(!credential)return null;const secret=credential.mode==="pbkdf2"?"adl-pbkdf2:"+credential.hash:credential.password;const expected=await adminMac(secret,"adl-admin-v2:"+parts[0]+":"+parts[1]);return parts[2]===expected?parts[1]:null;}async function adminSessionValid(req,env){return !!(await adminSessionRole(req,env));}
 function adminOriginOK(req){return req.headers.get("Origin")===new URL(req.url).origin;}
 function adminCookie(value,maxAge){return ADMIN_COOKIE+"="+value+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+maxAge;}
-async function getBranches(e){try{const r=await s(e,BRANCH_CONFIG,"GET");if(r.ok){const x=await r.json();if(Array.isArray(x.branches)&&x.branches.every(v=>typeof v==="string"))return x.branches;}}catch{}return [...DEFAULT_BRANCHES];}
-async function saveBranches(e,branches){return await s(e,BRANCH_CONFIG,"PUT",JSON.stringify({branches,updatedAt:new Date().toISOString()}),{"Content-Type":"application/json"});}
+async function getBranches(e){
+  const cached=await cacheGet(e,"branches");
+  if(cached){try{return await cached.json();}catch{}}
+  try{const r=await s(e,BRANCH_CONFIG,"GET");if(r.ok){const x=await r.json();if(Array.isArray(x.branches)&&x.branches.every(v=>typeof v==="string")){await cachePut(e,"branches","",J(x.branches),60);return x.branches;}}}catch{}
+  return [...DEFAULT_BRANCHES];
+}
+async function saveBranches(e,branches){const r=await s(e,BRANCH_CONFIG,"PUT",JSON.stringify({branches,updatedAt:new Date().toISOString()}),{"Content-Type":"application/json"});if(r.ok)await cacheDelete(e,"branches");return r;}
 async function upload(req,e){
   let f;
   try { f = await req.formData(); }
@@ -61,7 +84,8 @@ async function upload(req,e){
   const originalHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)))
     .map(v=>v.toString(16).padStart(2,"0")).join("");
 
-  const put=await s(e,k,"PUT",bytes,{"Content-Type":file.type||"application/octet-stream"});
+  const put=await s(e,k,"PUT",bytes,{"Content-Type":file.type||"application/octet-stream","x-amz-meta-adl-sha256":originalHash});
+  if(put.ok){await cacheDelete(e,"listing");await cacheDelete(e,"file",k);}
   if(!put.ok)return J({ok:false,verified:false,error:put.status===403
     ?"Backblaze menolak izin MENULIS (HTTP 403). Periksa Application Key: aktifkan writeFiles untuk bucket ADL."
     :"Backblaze gagal menerima file (HTTP "+put.status+"). File belum dinyatakan berhasil.",status:put.status},502);
@@ -78,16 +102,15 @@ async function upload(req,e){
       .map(v=>v.toString(16).padStart(2,"0")).join("");
     if(savedHash!==originalHash)throw Error("Checksum berbeda. Isi file di penyimpanan tidak sama dengan file asli.");
   } catch(err) {
-    // Jangan pernah memberi status berhasil untuk file yang belum lolos verifikasi.
-    // Bersihkan objek yang gagal diverifikasi bila key memiliki izin deleteFiles.
-    // Jika DELETE ditolak, objek tetap tidak dicatat sebagai berhasil.
-    let cleanup="";
-    try { const del=await s(e,k,"DELETE"); if(!del.ok)cleanup=" Penghapusan objek sementara juga ditolak (HTTP "+del.status+"); periksa capability deleteFiles."; }
-    catch(delErr) { cleanup=" Penghapusan objek sementara gagal: "+delErr.message; }
+    // Pertahankan objek yang sudah diunggah. Jangan hapus otomatis saat
+    // verifikasi baca-ulang gagal; admin dapat memeriksa dan memulihkannya.
     return J({
       ok:false,
       verified:false,
-      error:"FILE BELUM TERVERIFIKASI. Tidak dinyatakan berhasil. "+err.message+cleanup
+      key:k,
+      size:file.size,
+      sha256:originalHash,
+      error:"FILE SUDAH DIKIRIM KE PENYIMPANAN, TETAPI BELUM TERVERIFIKASI. File dipertahankan dan tidak dihapus otomatis. "+err.message
     },502);
   }
 
@@ -97,19 +120,62 @@ async function upload(req,e){
     message:"Upload berhasil dan file sudah diverifikasi utuh."
   });
 }
+// Cache Cloudflare Cache API: tidak memerlukan kartu, R2, KV, atau binding baru.
+// Cache bersifat sementara dan per lokasi Cloudflare (bukan backup permanen).
+// Map lokal dipertahankan sebagai fallback cepat untuk isolate yang sama.
+const ADL_EDGE_CACHE = new Map();
+function cacheKey(e,kind,key=""){
+  return `${String(e.B2_BUCKET||"")}|${kind}|${String(key)}`;
+}
+async function cacheRequest(e,kind,key=""){
+  const raw=cacheKey(e,kind,key);
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw));
+  const hex=Array.from(new Uint8Array(digest)).map(v=>v.toString(16).padStart(2,"0")).join("");
+  const origin=(e.PUBLIC_ORIGIN||e.WORKER_ORIGIN||"https://adl-file-center-cache.invalid").replace(/\/$/,"");
+  return new Request(`${origin}/__adl_edge_cache__/${hex}`,{method:"GET"});
+}
+async function cacheGet(e,kind,key=""){
+  try{
+    const id=cacheKey(e,kind,key), item=ADL_EDGE_CACHE.get(id);
+    if(item&&item.expires>Date.now())return new Response(item.body.slice(0),{status:item.status,headers:item.headers});
+    if(item)ADL_EDGE_CACHE.delete(id);
+    if(typeof caches!=="undefined"&&caches.default){
+      const hit=await caches.default.match(await cacheRequest(e,kind,key));
+      if(hit)return hit;
+    }
+  }catch{}
+  return null;
+}
+async function cachePut(e,kind,key,response,seconds){
+  try{
+    const body=await response.clone().arrayBuffer();
+    const id=cacheKey(e,kind,key);
+    ADL_EDGE_CACHE.set(id,{body,status:response.status,headers:[...response.headers.entries()],expires:Date.now()+seconds*1000});
+    while(ADL_EDGE_CACHE.size>100){ADL_EDGE_CACHE.delete(ADL_EDGE_CACHE.keys().next().value);}
+    if(typeof caches!=="undefined"&&caches.default){
+      const headers=new Headers(response.headers);
+      headers.set("Cache-Control",`public, max-age=${Math.max(1,Math.floor(seconds))}`);
+      await caches.default.put(await cacheRequest(e,kind,key),new Response(body.slice(0),{status:response.status,headers}));
+    }
+  }catch{}
+}
+async function cacheDelete(e,kind,key=""){
+  try{
+    ADL_EDGE_CACHE.delete(cacheKey(e,kind,key));
+    if(typeof caches!=="undefined"&&caches.default)await caches.default.delete(await cacheRequest(e,kind,key));
+  }catch{}
+}
 async function list(e){
-  // Diagnostic aman: tidak pernah mencatat atau mengembalikan nilai secret.
-  const missing=["B2_KEY_ID","B2_APPLICATION_KEY","B2_BUCKET","B2_ENDPOINT","B2_REGION"].filter(k=>!e[k]);
-  if(missing.length)throw Object.assign(new Error("Konfigurasi Backblaze belum lengkap: "+missing.join(", ")), {stage:"b2_config"});
-  let r;
-  try { r=await s(e,"","GET"); }
-  catch(err) { throw Object.assign(new Error("Permintaan ke Backblaze gagal: "+(err?.message||String(err))), {stage:"b2_request"}); }
-  if(!r.ok){
-    let detail="";
-    try { detail=(await r.text()).replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,700); } catch {}
-    throw Object.assign(new Error("Backblaze List Bucket ditolak (HTTP "+r.status+")"+(detail?": "+detail:"")), {stage:"b2_list",status:r.status});
+  const cached=await cacheGet(e,"listing");
+  let x;
+  if(cached){x=await cached.text();}
+  else{
+    const r=await s(e,"","GET");
+    if(!r.ok)throw Error("Gagal membaca Backblaze (HTTP "+r.status+")");
+    x=await r.text();
+    await cachePut(e,"listing","",new Response(x,{headers:{"Content-Type":"application/xml"}}),60);
   }
-  const x=await r.text(),a=[...x.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)];
+  const a=[...x.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)];
   return a.map(z=>{let q=z[1],t=n=>{let m=q.match(new RegExp(`<${n}>([\\s\\S]*?)</${n}>`));return m?m[1]:""};let k=t("Key"),p=k.split("/");return{key:k,size:+t("Size")||0,modified:t("LastModified"),branch:(p[2]||"").replace(/_/g," "),reportType:(p[3]||"").replace(/_/g," "),name:p.slice(4).join("/")}}).filter(x=>/^\d{4}\/\d{2}\//.test(x.key));
 }
 function validFileKey(k){return typeof k==="string"&&/^\d{4}\/\d{2}\/[\p{L}\p{N}._ -]+\/[\p{L}\p{N}._ -]+\/.+$/u.test(k)&&!k.includes("..")&&!k.startsWith("__config/");}
@@ -319,7 +385,7 @@ if(p==="/api/daily-motivation"&&req.method==="GET"){
    return new Response(JSON.stringify({ok:true,message:"Kata sandi berhasil diubah. Silakan login kembali."}),{headers:{...H,"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","Set-Cookie":adminCookie("",0)}});
  }
  if(p==="/api/admin/branches"&&req.method==="POST"){let d;try{d=await req.json()}catch{return J({ok:false,error:"Data tidak valid."},400)}const branches=await getBranches(e),name=String(d.name||"").trim().replace(/\s+/g," ");if(!name||name.length>80||/[<>]/.test(name))return J({ok:false,error:"Nama cabang harus 1–80 karakter."},400);const norm=x=>x.toLocaleLowerCase("id-ID");if(d.action==="add"){if(branches.some(b=>norm(b)===norm(name)))return J({ok:false,error:"Nama cabang sudah ada."},409);if(branches.length>=100)return J({ok:false,error:"Maksimal 100 cabang."},400);branches.push(name);}else if(d.action==="remove"){const i=branches.findIndex(b=>norm(b)===norm(name));if(i<0)return J({ok:false,error:"Cabang tidak ditemukan."},404);branches.splice(i,1);}else return J({ok:false,error:"Aksi tidak valid."},400);const r=await saveBranches(e,branches);if(!r.ok)return J({ok:false,error:"Gagal menyimpan daftar cabang di Backblaze.",status:r.status},502);return J({ok:true,branches,message:d.action==="add"?"Cabang ditambahkan.":"Cabang dihapus dari daftar."});}
- if(p==="/api/admin/delete-file"&&req.method==="POST"){let d;try{d=await req.json()}catch{return J({ok:false,error:"Data tidak valid."},400)}const key=d.key;if(!validFileKey(key))return J({ok:false,error:"Kunci berkas tidak valid."},400);const r=await s(e,key,"DELETE");if(!r.ok&&r.status!==404)return J({ok:false,error:"Backblaze gagal menghapus berkas.",status:r.status},502);return J({ok:true,key,message:"Berkas dihapus dari penyimpanan."});}
+ if(p==="/api/admin/delete-file"&&req.method==="POST"){let d;try{d=await req.json()}catch{return J({ok:false,error:"Data tidak valid."},400)}const key=d.key;if(!validFileKey(key))return J({ok:false,error:"Kunci berkas tidak valid."},400);const r=await s(e,key,"DELETE");if(!r.ok&&r.status!==404)return J({ok:false,error:"Backblaze gagal menghapus berkas.",status:r.status},502);await cacheDelete(e,"listing");await cacheDelete(e,"file",key);return J({ok:true,key,message:"Berkas dihapus dari penyimpanan."});}
  if(p==="/api/upload"&&req.method==="POST")return await upload(req,e);
  if(p==="/api/so-status"&&req.method==="GET"){const year=url.searchParams.get("year")||String(new Date().getUTCFullYear()),month=url.searchParams.get("month")||String(new Date().getUTCMonth()+1).padStart(2,"0");if(!/^\d{4}$/.test(year)||! /^(0[1-9]|1[0-2])$/.test(month))return J({ok:false,error:"Periode tidak valid."},400);const prefix=`${year}/${month}/`,files=await list(e),norm=v=>String(v||"").replace(/_/g," ").replace(/\s+/g," ").trim().toLowerCase(),sent=new Set(files.filter(f=>String(f.key||"").startsWith(prefix)&&["file_so","file so","fileso"].includes(String(f.reportType||"").trim().toLowerCase())).map(f=>norm(f.branch)));const branches=await getBranches(e);return J({ok:true,year,month,branches:branches.map(branch=>({branch,sent:sent.has(norm(branch))}))});}
 
@@ -400,16 +466,35 @@ if(p==="/api/daily-motivation"&&req.method==="GET"){
   return J({ok:true,record,message:"SO Final berhasil disimpan."});
  }
 
- if(p==="/api/inbox"){
-  let valid;
-  try { valid=await adminSessionValid(req,e); }
-  catch(err) { console.error("[ADL_DIAG] api/inbox admin_session:",err?.message||String(err)); return J({ok:false,error:"Pemeriksaan sesi admin gagal.",stage:"admin_session",detail:err?.message||String(err)},500); }
-  if(!valid)return J({ok:false,error:"Admin belum login."},401);
-  let f;
-  try { f=await list(e); }
-  catch(err) { console.error("[ADL_DIAG] api/inbox",err?.stage||"list",err?.status||"",err?.message||String(err)); return J({ok:false,error:err?.message||"Gagal memuat daftar berkas.",stage:err?.stage||"inbox_list",status:err?.status||null},502); }
-  f.sort((a,b)=>String(b.modified).localeCompare(String(a.modified)));
-  return J({ok:true,files:f});
-}
- if(p==="/api/download"){const k=url.searchParams.get("key");if(!k||k.includes(".."))return new Response("Bad key",{status:400});const r=await s(e,k,"GET");const h=new Headers(r.headers);for(const[a,b]of Object.entries(H))h.set(a,b);h.set("Cache-Control","no-store");return new Response(r.body,{status:r.status,headers:h});}
+ if(p==="/api/inbox"){if(!await adminSessionValid(req,e))return J({ok:false,error:"Admin belum login."},401);let f=await list(e);f.sort((a,b)=>String(b.modified).localeCompare(String(a.modified)));return J({ok:true,files:f});}
+ if(p==="/api/download"){
+   const k=url.searchParams.get("key");
+   if(!k||k.includes(".."))return new Response("Bad key",{status:400});
+   // Buffer file sepenuhnya sebelum dikirim ke browser. Ini mencegah respons
+   // sukses palsu ketika stream Backblaze terputus di tengah pengiriman.
+   let last="Kesalahan tidak diketahui";
+   const cachedFile=await cacheGet(e,"file",k);
+   if(cachedFile)return new Response(cachedFile.body,{status:cachedFile.status,headers:cachedFile.headers});
+   for(let attempt=1;attempt<=3;attempt++){
+     let r;
+     try{
+       r=await s(e,k,"GET");
+       if(!r.ok){let detail="";try{detail=(await r.text()).slice(0,500)}catch{}last="Backblaze HTTP "+r.status+(detail?" — "+detail:"");if(![408,429,500,502,503,504].includes(r.status)||attempt===3)return new Response(last,{status:r.status,headers:{...H,"Content-Type":"text/plain;charset=utf-8","Cache-Control":"no-store"}});}
+       else {
+         const expected=Number(r.headers.get("content-length")||0);
+         const checksum=(r.headers.get("x-amz-meta-adl-sha256")||"").toLowerCase();
+         const bytes=await r.arrayBuffer();
+         if(expected>0&&bytes.byteLength!==expected)throw Error("Ukuran data dari Backblaze tidak lengkap (seharusnya "+expected+" byte, diterima "+bytes.byteLength+" byte).");
+         if(bytes.byteLength===0)throw Error("Backblaze mengembalikan file kosong.");
+         if(checksum){const actual=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))).map(v=>v.toString(16).padStart(2,"0")).join("");if(actual!==checksum)throw Error("Checksum SHA-256 tidak cocok. File dipertahankan; unduhan dibatalkan demi keamanan.");}
+         const h=new Headers(r.headers);for(const[a,b]of Object.entries(H))h.set(a,b);h.set("Cache-Control","public, max-age=3600");h.set("Content-Length",String(bytes.byteLength));
+         const result=new Response(bytes,{status:200,headers:h});
+         await cachePut(e,"file",k,result,3600);
+         return result;
+       }
+     }catch(err){last=err.message||String(err);if(attempt===3)return new Response("File gagal dibaca utuh setelah 3 percobaan. "+last,{status:502,headers:{...H,"Content-Type":"text/plain;charset=utf-8","Cache-Control":"no-store"}});}
+     await new Promise(resolve=>setTimeout(resolve,300*attempt));
+   }
+   return new Response("File gagal dibaca utuh. "+last,{status:502,headers:{...H,"Content-Type":"text/plain;charset=utf-8","Cache-Control":"no-store"}});
+ }
 }catch(err){return J({ok:false,error:err.message},500)}return e.ASSETS.fetch(req);}};
