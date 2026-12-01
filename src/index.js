@@ -358,13 +358,35 @@ async function saveSOProgress(req,e){
  const latest=await s(e,base+"/latest.json","PUT",JSON.stringify(record),{"Content-Type":"application/json"});if(!latest.ok)return J({ok:false,error:"Riwayat tersimpan, tetapi pembaruan progres terbaru gagal."},502);
  await cacheDelete(e,"listing");return J({ok:true,record,message:"Progres berhasil disimpan."});
 }
-async function getSOProgress(e){
- if(!await adminSessionValid(new Request("https://local.invalid",{headers:{Cookie:""}}),e)){} 
- const period=jakartaPeriod(),prefix=`so-progress/${period.year}-${period.month}/`,files=await list(e),keys=files.filter(x=>String(x.key||"").startsWith(prefix)&&String(x.key||"").endsWith("/latest.json"));
- const records=[];for(const f of keys){try{const r=await s(e,f.key,"GET");if(r.ok)records.push(await r.json())}catch{}}
- records.sort((a,b)=>String(a.branch).localeCompare(String(b.branch))||Number(a.week)-Number(b.week));
- return J({ok:true,records});
+async function listSOProgressKeys(e,prefix){
+ const keys=[];let token="";
+ for(let page=0;page<10;page++){
+  const query="?list-type=2&prefix="+encodeURIComponent(prefix)+(token?"&continuation-token="+encodeURIComponent(token):"");
+  const response=await c(e).fetch(u(e)+query,{method:"GET"});
+  if(!response.ok)throw Error("Gagal membaca daftar progres Backblaze (HTTP "+response.status+").");
+  const xml=await response.text(),unescapeXml=v=>v.replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'");
+  for(const match of xml.matchAll(/<Contents>[\s\S]*?<Key>([\s\S]*?)<\/Key>[\s\S]*?<\/Contents>/g)){const key=unescapeXml(match[1]);if(key.startsWith(prefix)&&key.endsWith("/latest.json"))keys.push(key);}
+  const truncated=/<IsTruncated>true<\/IsTruncated>/.test(xml);if(!truncated)break;
+  const m=xml.match(/<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/);if(!m)break;token=unescapeXml(m[1]);
+ }
+ return keys;
 }
+async function getSOProgress(e){
+ const period=jakartaPeriod(),prefix=`so-progress/${period.year}-${period.month}/`,keys=await listSOProgressKeys(e,prefix);
+ const records=[];
+ for(const key of keys){try{const r=await s(e,key,"GET");if(r.ok)records.push(await r.json())}catch{}}
+ const branches=await getBranches(e);
+ const byKey=new Map(records.map(x=>[String(x.branch)+"|"+Number(x.week),x]));
+ const rows=[];
+ for(const branch of branches){for(const week of [2,3,4]){
+  const x=byKey.get(branch+"|"+week);
+  rows.push(x||{branch,year:period.year,month:period.month,week,done:0,pending:0,total:0,percent:0,uploadedAt:null,fileName:"",submitted:false});
+ }}
+ rows.sort((a,b)=>branches.indexOf(a.branch)-branches.indexOf(b.branch)||Number(a.week)-Number(b.week));
+ const submittedBranches=[...new Set(records.map(x=>x.branch))];
+ return J({ok:true,year:period.year,month:period.month,period:period.year+"-"+period.month,branches,records:rows,submittedBranches:submittedBranches.length,submittedReports:records.length});
+}
+
 export default {async fetch(req,e){if(req.method==="OPTIONS")return new Response(null,{status:204,headers:H});const url=new URL(req.url),p=url.pathname;if(p==="/api/health")return J({ok:true,storage:"Backblaze B2"});
 try{
  if(p==="/api/monitor/heartbeat"&&req.method==="POST")
@@ -374,6 +396,11 @@ try{
    return await monitorDevices(req,e);
 
  if(p==="/api/branches"&&req.method==="GET")return J({branches:await getBranches(e)});
+ if(p==="/api/so-progress"&&req.method==="POST")return await saveSOProgress(req,e);
+ if(p==="/api/admin/so-progress"&&req.method==="GET"){
+  if(!await adminSessionValid(req,e))return J({ok:false,error:"Admin belum login."},401);
+  return await getSOProgress(e);
+ }
 
  
 if(p==="/api/daily-motivation"&&req.method==="GET"){
