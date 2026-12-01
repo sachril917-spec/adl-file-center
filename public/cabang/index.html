@@ -112,6 +112,9 @@ body.view-open .menu-area{display:none}
 <section class="app-view" id="progressView" aria-label="Kontrol Progres SO Mingguan"><div class="view-heading"><button class="view-home" type="button">← Menu Utama</button><span>MENU 02</span></div><section id="progressSOSection" class="card" style="margin:18px 20px;padding:18px;border:1px solid #d9e7fb;border-radius:18px;background:#fff">
  <h2 style="margin:0 0 8px;color:#12315c">📊 Kontrol Progres SO</h2>
  <p style="font-size:13px;color:#647895">Upload Excel hasil opname minggu kedua, ketiga, atau keempat. Upload ulang pada minggu yang sama akan menggantikan progres terbaru, riwayat tetap disimpan.</p>
+ <label style="display:block;font-weight:700;margin:12px 0 6px">Cabang yang melakukan opname</label>
+ <select id="progressBranch" style="width:100%;padding:12px;border:1px solid #cbd8e9;border-radius:10px"><option value="">Memuat daftar cabang...</option></select>
+ <div style="font-size:12px;color:#647895;margin-top:5px">Pilih cabang yang sesuai. Data ini akan menjadi identitas laporan progres di APK Pusat.</div>
  <label style="display:block;font-weight:700;margin:12px 0 6px">Minggu opname</label>
  <select id="progressWeek" style="width:100%;padding:12px;border:1px solid #cbd8e9;border-radius:10px"><option value="2">Minggu kedua</option><option value="3">Minggu ketiga</option><option value="4">Minggu keempat</option></select>
  <label style="display:block;font-weight:700;margin:12px 0 6px">File Excel hasil opname</label>
@@ -397,6 +400,8 @@ function code(v){return String(v??'').trim().replace(/\.0$/,'');}
 function findSheet(wb,n){const name=wb.SheetNames.find(x=>x.trim().toLowerCase()===n);if(!name)throw Error('Sheet "'+n+'" tidak ditemukan.');return XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:'',raw:false});}
 function headerIndex(rows,required){return rows.findIndex(r=>required.every(h=>r.some(c=>String(c).trim().toLowerCase()===h.toLowerCase())));}
 function col(row,name){return row.findIndex(c=>String(c).trim().toLowerCase()===name.toLowerCase());}
+async function loadProgressBranches(){const sel=$('progressBranch');try{const r=await fetch('/api/branches',{cache:'no-store'}),d=await r.json();if(!r.ok||!Array.isArray(d.branches))throw Error('Daftar cabang tidak tersedia.');sel.innerHTML='<option value="">Pilih cabang...</option>'+d.branches.map(b=>'<option value="'+String(b).replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]))+'">'+String(b).replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]))+'</option>').join('');}catch(e){sel.innerHTML='<option value="">Gagal memuat cabang</option>';$('progressMsg').textContent=e.message;}}
+loadProgressBranches();
 btn.addEventListener('click',async()=>{
  const msg=$('progressMsg'),file=$('progressFile').files[0],week=Number($('progressWeek').value);
  if(!file){msg.textContent='Pilih file Excel terlebih dahulu.';return;}
@@ -413,7 +418,7 @@ btn.addEventListener('click',async()=>{
  let belum=new Set();for(const r of un.slice(ui+1)){const k=code(r[uCode]),a=Number(String(r[uAdl]??'0').replace(/,/g,''))||0,v=Number(String(r[uCv]??'0').replace(/,/g,''))||0;if(k&&(a>0||v>0))belum.add(k);}
  const overlap=[...belum].filter(x=>cvSet.has(x)).length;if(overlap)throw Error('Ada '+overlap+' kode barang yang tercatat sudah di-SO sekaligus belum_opnam. Upload dibatalkan untuk mencegah hitung ganda.');
  const done=cvSet.size,total=done+belum.size,pct=total?Number((done/total*100).toFixed(2)):0;
- const branch=$('b').value;if(!branch)throw Error('Pilih cabang terlebih dahulu pada form Kirim Berkas ADL.');
+ const branch=$('progressBranch').value;if(!branch)throw Error('Pilih cabang yang melakukan opname terlebih dahulu.');
  msg.textContent='Mengirim progres '+pct+'% ('+done+' sudah SO, '+belum.size+' belum SO)...';
  const payload={branch,week,done,pending:belum.size,total,percent:pct,fileName:file.name,cvCount:cvSet.size,adlCount:adlSet.size,unopnameCount:belum.size,uploadedAt:new Date().toISOString()};
  const res=await fetch('/api/so-progress',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'}),data=await res.json();
