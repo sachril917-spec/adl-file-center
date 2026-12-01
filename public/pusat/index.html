@@ -456,7 +456,7 @@ let allFiles=[],allBranches=[];const $=id=>document.getElementById(id);const mon
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function fmtSize(n){n=Number(n)||0;if(n<1024)return n+' B';if(n<1024*1024)return(n/1024).toFixed(1)+' KB';return(n/1024/1024).toFixed(2)+' MB'}
 function fmtDate(v){if(!v)return'Tanggal tidak tersedia';const d=new Date(v);if(isNaN(d))return String(v);return d.toLocaleString('id-ID',{day:'2-digit',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'})}
-function isSO(f){return['file_so','file so','fileso'].includes(String(f.reportType||'').trim().toLowerCase())}
+function isSO(f){const t=String(f.reportType||'').trim().toLowerCase().replace(/_/g,' ').replace(/\s+/g,' ');return['file so','fileso','so susulan','sosusulan'].includes(t)}
 function selectedPrefix(){return $('soYear').value+'/'+$('soMonth').value+'/'}
 async function downloadMonthlyArchive(){
  const btn=$("bulkDownload"),status=$("bulkStatus"),year=String($("bulkYear").value||""),month=String($("bulkMonth").value||"");
