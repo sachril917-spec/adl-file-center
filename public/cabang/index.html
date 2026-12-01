@@ -14,7 +14,6 @@ main{max-width:680px;margin:18px auto;background:rgba(255,255,255,.94);padding:0
 .brand{position:relative;display:flex;align-items:center;gap:16px;margin:0 0 22px;padding:27px 24px 26px;background:linear-gradient(115deg,#092656,#104d9f 72%,#1769d5);color:white;border-bottom:4px solid var(--gold);overflow:hidden}.brand:after{content:"↑";position:absolute;right:24px;bottom:-30px;font-size:150px;line-height:1;color:#ffffff0c;font-weight:900;pointer-events:none}.brand img{width:78px;height:78px;object-fit:contain;border-radius:20px;background:#fff;padding:4px;border:3px solid var(--gold);flex-shrink:0;position:relative;z-index:1}.brand h1{font-size:clamp(23px,5vw,31px);line-height:1.15;margin:0;color:white;letter-spacing:-.6px;position:relative;z-index:1}.brand .sub{margin:7px 0 0;color:#d6e6ff;font-size:14px;line-height:1.45;position:relative;z-index:1}
 #uploadForm{padding:0 24px}.field{margin-top:18px}.field label{display:flex;align-items:center;gap:9px;margin:0 0 8px;font-weight:750;font-size:15px;color:var(--navy)}.field label .ico{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:12px;background:#e8f2ff;color:var(--blue);font-size:17px}.field:nth-child(2) label .ico{background:#fff3d4;color:#9a6400}.field:nth-child(3) label .ico{background:#e6f2ff;color:#1769f5}.field label small{display:block;font-size:12px;color:var(--muted);font-weight:500;margin-top:3px}
 select,input,button{font:inherit}select,input:not([type=file]){display:block;width:100%;margin:0;padding:15px 16px;border:1px solid #d4dfed;border-radius:15px;font-size:16px;background:#fff;color:#1c2d49;outline:none;box-shadow:0 2px 4px #173b6905;transition:border-color .2s,box-shadow .2s}select:focus,input:focus{border-color:#7cb5ff;box-shadow:0 0 0 4px #1769f51a}input::placeholder{color:#8492a8}input[type=file]{display:block;width:100%;min-width:0;padding:10px;border:1px solid #d4dfed;border-radius:15px;background:#fff;color:#687b98;font-size:14px}input[type=file]::file-selector-button{border:0;border-radius:10px;padding:12px 14px;margin-right:10px;background:#123a79;color:white;font-weight:750;cursor:pointer}
-.file-queue{margin-top:10px;padding:12px;border:1px solid #d7e4f3;border-radius:14px;background:#f7faff}.file-queue[hidden]{display:none}.file-queue-head{display:flex;justify-content:space-between;gap:10px;align-items:center;color:#123a79;font-size:13px;font-weight:800}.file-queue-list{margin:8px 0 0;padding:0;list-style:none}.file-queue-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #e2eaf5;font-size:13px;color:#334765}.file-queue-name{min-width:0;overflow-wrap:anywhere}.file-queue-remove{flex:0 0 auto;width:auto;margin:0;padding:6px 10px;border:1px solid #f1caca;border-radius:9px;background:#fff;color:#b42318;font-size:12px;box-shadow:none}
 button{display:block;width:100%;margin-top:18px;padding:16px;border:0;border-radius:15px;background:linear-gradient(105deg,#1458ed,#2299ff);color:#fff;font-weight:800;font-size:16px;cursor:pointer;box-shadow:0 8px 20px #1769f52a;transition:transform .15s,opacity .15s}button:active{transform:scale(.99)}button:disabled{opacity:.6;box-shadow:none}#msg{margin:16px 24px 0;padding:14px 16px;border-radius:14px;background:#eaf4ff;color:#174c92;min-height:48px;overflow-wrap:anywhere;white-space:pre-line;line-height:1.55;font-size:14px;border:1px solid #d7eaff}
 .card{border:1px solid #e0e8f3;border-radius:23px;padding:20px;margin:24px 24px 0;background:linear-gradient(145deg,#fff,#fbfdff);box-shadow:0 8px 22px #163f7808}.card h2{font-size:21px;line-height:1.25;margin:0 0 8px;color:var(--navy);letter-spacing:-.3px}.sub{margin:6px 0 0;color:var(--muted);font-size:14px;line-height:1.6}.status{padding:13px 14px;border-radius:14px;background:#edf4ff;color:#24538e;min-height:20px;overflow-wrap:anywhere;line-height:1.5;font-size:14px;margin-top:15px}.status.ok{background:#e7f8ee;color:#177447}.status.wait{background:#fff1e5;color:#98410e}.status.err{background:#fff0f0;color:#b42318}
 .branch-grid{display:grid;grid-template-columns:1fr;gap:9px;margin-top:13px}.branch-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 15px;border:1px solid #e2eaf5;border-radius:15px;background:#fff;font-size:14px;box-shadow:0 2px 7px #183b6605}.branch-name{font-weight:750;overflow-wrap:anywhere;color:#1a3155}.pill{flex-shrink:0;border-radius:30px;padding:7px 10px;font-size:12px;font-weight:800;white-space:nowrap}.pill.ok{background:#dcf8e7;color:#167443}.pill.wait{background:#fff0df;color:#a44812}.pill.err{background:#fee2e2;color:#b42318}#checkStatus{margin-top:16px;background:#12376c;box-shadow:0 7px 17px #12376c1c}.note{font-size:12px;color:#7889a2;line-height:1.65;margin:17px 26px 0}.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:17px}.stat{padding:13px 12px;border-radius:16px;background:#edf4ff;border:1px solid #e0ebfa;min-width:0}.stat:nth-child(2){background:#e8f8ee;border-color:#d9f0e1}.stat:nth-child(3){background:#fff1e6;border-color:#ffead8}.stat span{display:block;font-size:12px;color:#617491;line-height:1.3}.stat strong{display:block;font-size:25px;margin-top:5px;color:var(--navy)}
@@ -26,27 +25,36 @@ button{display:block;width:100%;margin-top:18px;padding:16px;border:0;border-rad
 .daily-content{position:relative;z-index:1;padding:12px 19px 18px}.daily-content h2{margin:0 0 9px;font-size:21px;line-height:1.25;color:#fff;letter-spacing:-.3px}.daily-content p{margin:0;color:#e4efff;font-size:15px;line-height:1.65}.daily-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 18px 17px;position:relative;z-index:1}.daily-date{font-size:12px;color:#c5ddff}.daily-refresh{width:auto;margin:0;padding:10px 13px;border:1px solid #ffffff45;border-radius:12px;background:#ffffff18;color:#fff;font-size:12px;box-shadow:none;white-space:nowrap}.daily-refresh:active{background:#ffffff30}
 @media(max-width:420px){.daily-card{margin:19px 17px 0}.daily-content{padding:11px 16px 16px}.daily-content h2{font-size:19px}.daily-content p{font-size:14px}.daily-top{padding-left:16px}.daily-footer{padding:0 16px 15px}}
 
-/* Menu dipisahkan tegas dari formulir pengiriman */
-.menu-area{margin:0 24px 20px;padding:16px;border:1px solid #cbdcf3;border-radius:20px;background:#f8fbff}
-.menu-area-title{margin:0 0 12px;color:#6d7e99;font-size:12px;font-weight:850;letter-spacing:1px}
-.main-menus{display:grid;grid-template-columns:1fr;gap:0}
-.main-menu{display:flex;align-items:center;gap:14px;min-height:78px;padding:14px 15px;border:1px solid #d9e7fb;border-radius:14px;background:#fff;color:#123a79;text-decoration:none;box-shadow:0 3px 10px #163f7809}
-.main-menu.primary{background:linear-gradient(110deg,#092858,#1769d5);color:#fff;border-color:#1769d5}
-.main-menu .menu-icon{display:grid;place-items:center;flex:0 0 42px;height:42px;border-radius:12px;background:#e8f2ff;color:#1769d5;font-size:21px;line-height:1}
+/* Menu utama: ringkas, konsisten, dan nyaman digunakan di HP */
+.menu-area{margin:0 24px 20px;padding:17px;border:1px solid #dce7f5;border-radius:21px;background:linear-gradient(145deg,#f8fbff,#f1f6fd);box-shadow:0 7px 20px #163f7808}
+.menu-area-title{display:flex;align-items:center;gap:9px;margin:0 0 13px;color:#617590;font-size:11px;font-weight:900;letter-spacing:1.15px}
+.menu-area-title:before{content:"";width:4px;height:17px;border-radius:8px;background:#1769f5}
+.main-menus{display:grid;grid-template-columns:1fr;gap:10px}
+.main-menu{width:100%;text-align:left;font-family:inherit;cursor:pointer;display:flex;align-items:center;gap:13px;min-height:70px;padding:13px 14px;border:1px solid #e0e9f5;border-radius:16px;background:#fff;color:#123a79;text-decoration:none;box-shadow:0 3px 10px #163f7808;transition:transform .15s,border-color .15s,box-shadow .15s}
+.main-menu:active{transform:scale(.99)}
+.main-menu.primary{background:linear-gradient(112deg,#0a2b5b,#1769d5);color:#fff;border-color:#1769d5;box-shadow:0 7px 16px #1769d526}
+.main-menu .menu-icon{display:grid;place-items:center;flex:0 0 43px;height:43px;border-radius:14px;background:#eaf2ff;color:#1769d5;font-size:21px;line-height:1}
 .main-menu.primary .menu-icon{background:#ffffff20;color:#fff}
-.main-menu strong{display:block;font-size:15px;line-height:1.3}
-.main-menu small{display:block;margin-top:5px;color:#647895;font-size:12px;line-height:1.4;font-weight:500}
-.main-menu.primary small{color:#d9e9ff}
-.menu-divider{height:1px;margin:12px 5px;background:#cbd8e9;position:relative}
-.menu-divider:after{content:"ATAU";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:2px 12px;background:#f8fbff;color:#8192aa;font-size:10px;font-weight:850;letter-spacing:1px}
-.tool-login-info{margin:12px 0 0;padding:11px 14px;border:1px dashed #b9cdef;border-radius:12px;background:#fff;color:#294568;font-size:13px;line-height:1.65}
+.main-menu strong{display:block;font-size:14px;line-height:1.35;letter-spacing:.1px}
+.main-menu small{display:block;margin-top:4px;color:#71829b;font-size:12px;line-height:1.45;font-weight:500}
+.main-menu.primary small{color:#dceaff}.menu-arrow{margin-left:auto;font-size:26px;line-height:1;color:#9aabc0}.main-menu.primary .menu-arrow{color:#fff}
+.tool-login-info{margin:12px 0 0;padding:11px 14px;border:1px dashed #c5d5eb;border-radius:13px;background:#fff;color:#526782;font-size:12px;line-height:1.65}
 .tool-login-info strong{color:#123a79}
-.form-separator{height:0;margin:24px 24px 18px;border:0;border-top:3px solid #d7e2f1;position:relative}
-.form-separator:after{content:"FORM PENGIRIMAN BERKAS";position:absolute;left:50%;top:0;transform:translate(-50%,-50%);padding:6px 13px;border:1px solid #d7e2f1;border-radius:30px;background:#fff;color:#123a79;font-size:11px;font-weight:850;letter-spacing:.4px;white-space:nowrap}
-.form-heading{margin:0 24px 8px;padding:14px 17px;border-radius:14px;background:#edf4ff;border:1px solid #dce9fb}
-.form-heading strong{display:block;color:#123a79;font-size:17px}
+.form-separator{height:0;margin:25px 24px 20px;border:0;border-top:1px solid #dce5f1;position:relative}
+.form-separator:after{content:"FORM PENGIRIMAN BERKAS";position:absolute;left:50%;top:0;transform:translate(-50%,-50%);padding:6px 13px;border:1px solid #dce5f1;border-radius:30px;background:#fff;color:#617590;font-size:10px;font-weight:900;letter-spacing:.55px;white-space:nowrap}
+.form-heading{margin:0 24px 8px;padding:14px 17px;border-radius:15px;background:#f1f6ff;border:1px solid #dce9fb}
+.form-heading strong{display:block;color:#123a79;font-size:16px}
 .form-heading small{display:block;margin-top:4px;color:#6d7e99;font-size:12px;line-height:1.5}
-@media(max-width:420px){.menu-area{margin:0 17px 18px;padding:13px}.main-menu{min-height:74px;padding:12px}.main-menu strong{font-size:14px}.main-menu small{font-size:11px}.tool-login-info{margin-top:11px}.form-separator{margin:22px 17px 17px}.form-heading{margin:0 17px 8px}}
+/* Kartu kontrol progres SO: tampilan khusus, tanpa mengubah proses analisis/kirim */
+#progressSOSection{margin:18px 24px 0!important;padding:20px!important;border:1px solid #dce7f5!important;border-radius:21px!important;background:linear-gradient(155deg,#fff,#f8fbff)!important;box-shadow:0 9px 24px #163f780c}
+#progressSOSection h2{display:flex;align-items:center;gap:9px;font-size:20px!important;color:#102d5c!important;letter-spacing:-.35px}
+#progressSOSection>p{margin:7px 0 17px;font-size:13px!important;line-height:1.6;color:#6a7d98!important}
+#progressSOSection label{display:block;font-size:13px;font-weight:800;color:#294568;margin:15px 0 7px!important}
+#progressSOSection select,#progressSOSection input[type=file]{width:100%;min-height:49px;padding:12px 13px!important;border:1px solid #d7e2f0!important;border-radius:13px!important;background:#fff!important;color:#253b5b;font-size:14px;box-shadow:0 2px 6px #163f7808}
+#progressSOSection input[type=file]{font-size:12px}
+#progressSOSection button{min-height:50px;margin-top:17px!important;border-radius:14px!important;background:linear-gradient(105deg,#1458ed,#2494f4)!important;box-shadow:0 8px 18px #1769f52a!important;font-size:14px!important}
+#progressMsg{line-height:1.6;color:#526782}
+@media(max-width:420px){.menu-area{margin:0 17px 18px;padding:14px}.main-menu{min-height:68px;padding:11px 12px}.main-menu strong{font-size:13px}.main-menu small{font-size:11px}.tool-login-info{margin-top:11px}.form-separator{margin:23px 17px 19px}.form-heading{margin:0 17px 8px}#progressSOSection{margin:16px 17px 0!important;padding:17px!important}#progressSOSection h2{font-size:19px!important}}
 
 /* Tampilan sortir tetap di dalam halaman ADL */
 .sorter-view{display:none;margin:18px 24px 0;border:1px solid #cbdcf3;border-radius:16px;overflow:hidden;background:#fff}
@@ -54,10 +62,24 @@ button{display:block;width:100%;margin-top:18px;padding:16px;border:0;border-rad
 .sorter-view-head strong{color:#123a79;font-size:14px}
 .sorter-back{border:0;border-radius:9px;padding:9px 12px;background:#123a79;color:#fff;font-weight:700;cursor:pointer}
 .sorter-frame{display:block;width:100%;height:calc(100vh - 250px);min-height:560px;border:0;background:#fff}
-main.show-sorter > :not(.brand):not(.menu-area):not(.sorter-view){display:none!important}
-main.show-sorter .sorter-view{display:block}
-main.show-sorter{min-height:calc(100vh - 36px)}
 @media(max-width:420px){.sorter-view{margin:14px 17px 0}.sorter-frame{height:calc(100vh - 270px);min-height:520px}}
+
+
+/* Navigasi layar terpisah: beranda hanya menampilkan menu, motivasi, dan status */
+.app-view{display:none;margin:0 24px 20px;animation:viewIn .22s ease-out}
+.app-view.active{display:block}
+.home-dashboard{display:block}
+body.view-open .home-dashboard{display:none}
+body.view-open .menu-area{display:none}
+.view-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px;padding:0 2px}
+.view-heading span{font-size:11px;font-weight:900;letter-spacing:1.2px;color:#8292a9}
+.view-home{width:auto;margin:0;padding:11px 15px;border:1px solid #d9e5f4;border-radius:13px;background:#fff;color:#16477f;box-shadow:0 4px 12px #173b690c;font-size:13px;font-weight:800}
+.view-home:active{background:#edf5ff}
+.main-menu{appearance:none;-webkit-appearance:none}
+.sorter-view-head{display:flex;flex-direction:column;gap:12px}
+.sorter-frame{width:100%;border:1px solid #dce7f5;border-radius:16px;background:#fff;min-height:70vh}
+@keyframes viewIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:420px){.app-view{margin:0 17px 18px}.view-heading{margin-bottom:12px}.sorter-frame{min-height:68vh}}
 
 </style>
 </head>
@@ -66,17 +88,11 @@ main.show-sorter{min-height:calc(100vh - 36px)}
 <div class="brand"><img src="/icons/adl-cabang-192.png" alt="Logo ADL Cabang"><div><h1>Kirim Berkas <span style="color:#ffd15b">ADL</span></h1><p class="sub">Kirim laporan cabang ke pusat dengan mudah</p></div></div>
 <div id="currentDateTime" role="timer" aria-live="off" style="margin:-10px 24px 18px;padding:10px 13px;border:1px solid #d9e7fb;border-radius:13px;background:#f4f8ff;color:#24456f;font-size:13px;font-weight:700;text-align:center">Memuat tanggal dan jam...</div>
 <section class="menu-area" aria-label="Pilihan fitur aplikasi">
- <div class="menu-area-title">PILIH FITUR APLIKASI</div>
+ <div class="menu-area-title">MENU UTAMA ADL CABANG</div>
  <nav class="main-menus" aria-label="Menu utama aplikasi">
-  <a class="main-menu primary" href="#uploadSection">
-   <span class="menu-icon">↥</span>
-   <span><strong>KIRIM BERKAS ADL</strong><small>Untuk mengirim laporan cabang ke pusat</small></span>
-  </a>
-  <div class="menu-divider" aria-hidden="true"></div>
-  <a class="main-menu" id="sortirExcelMenu" href="https://sobulananexcelsortir.netlify.app" target="_blank" rel="noopener noreferrer">
-   <span class="menu-icon">▦</span>
-   <span><strong>SORTIR EXCEL SO BULANAN</strong><small>Untuk sortir dan mengolah file Excel bulanan</small></span>
-  </a>
+  <button class="main-menu primary" type="button" data-open-view="uploadView"><span class="menu-icon">↥</span><span><strong>KIRIM BERKAS KE PUSAT</strong><small>Upload laporan SO bulanan dan berkas operasional cabang</small></span><span class="menu-arrow">›</span></button>
+  <button class="main-menu" type="button" data-open-view="progressView"><span class="menu-icon">📊</span><span><strong>KONTROL PROGRES SO MINGGUAN</strong><small>Input hasil SO minggu 2, 3, dan 4 serta pantau persentase penyelesaian</small></span><span class="menu-arrow">›</span></button>
+  <button class="main-menu" id="sortirExcelMenu" type="button" data-open-view="sorterView"><span class="menu-icon">▦</span><span><strong>SORTIR EXCEL SO BULANAN</strong><small>Rapikan dan olah data Excel hasil stock opname</small></span><span class="menu-arrow">›</span></button>
  </nav>
  <div class="tool-login-info" role="note">
   <strong>LOGIN SORTIR EXCEL SO BULANAN</strong><br>
@@ -84,14 +100,24 @@ main.show-sorter{min-height:calc(100vh - 36px)}
   Password: <strong>321</strong>
  </div>
 </section>
-<section class="sorter-view" id="sorterView" aria-label="Aplikasi Sortir Excel">
+<section class="app-view sorter-view" id="sorterView" aria-label="Aplikasi Sortir Excel">
  <div class="sorter-view-head">
   <strong>Sortir Excel SO Bulanan — ADL</strong>
-  <button class="sorter-back" id="backToUpload" type="button">← Kembali ke Kirim Berkas</button>
+  <button class="sorter-back view-home" type="button">← Kembali ke Menu Utama</button>
  </div>
  <iframe class="sorter-frame" id="sorterFrame" title="Aplikasi Sortir Excel SO Bulanan" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>
 </section>
-<hr class="form-separator">
+<section class="app-view" id="progressView" aria-label="Kontrol Progres SO Mingguan"><div class="view-heading"><button class="view-home" type="button">← Menu Utama</button><span>MENU 02</span></div><section id="progressSOSection" class="card" style="margin:18px 20px;padding:18px;border:1px solid #d9e7fb;border-radius:18px;background:#fff">
+ <h2 style="margin:0 0 8px;color:#12315c">📊 Kontrol Progres SO</h2>
+ <p style="font-size:13px;color:#647895">Upload Excel hasil opname minggu kedua, ketiga, atau keempat. Upload ulang pada minggu yang sama akan menggantikan progres terbaru, riwayat tetap disimpan.</p>
+ <label style="display:block;font-weight:700;margin:12px 0 6px">Minggu opname</label>
+ <select id="progressWeek" style="width:100%;padding:12px;border:1px solid #cbd8e9;border-radius:10px"><option value="2">Minggu kedua</option><option value="3">Minggu ketiga</option><option value="4">Minggu keempat</option></select>
+ <label style="display:block;font-weight:700;margin:12px 0 6px">File Excel hasil opname</label>
+ <input id="progressFile" type="file" accept=".xlsx,.xls" style="width:100%">
+ <button id="progressUpload" type="button" style="margin-top:12px;width:100%;padding:13px;border:0;border-radius:11px;background:#1769d5;color:white;font-weight:800">⬆ Analisis & Kirim Progres</button>
+ <div id="progressMsg" role="status" style="margin-top:12px;font-size:13px"></div>
+</section></section>
+<section class="app-view" id="uploadView" aria-label="Kirim Berkas ke Pusat"><div class="view-heading"><button class="view-home" type="button">← Menu Utama</button><span>MENU 01</span></div>
 <section id="uploadSection" class="form-heading">
  <strong>Form Pengiriman Berkas ADL</strong>
  <small>Isi formulir di bawah ini hanya jika ingin mengirim laporan cabang ke pusat.</small>
@@ -105,12 +131,13 @@ main.show-sorter{min-height:calc(100vh - 36px)}
 </select></div>
 <div class="field" id="soPeriodField" hidden><label for="soPeriod"><span class="ico">▤</span><span>Bulan laporan SO<small>Pilih bulan sesuai isi laporan. Jika bulan lalu, otomatis dicatat sebagai SO Susulan.</small></span></label><select id="soPeriod" name="soPeriod" aria-describedby="soPeriodHelp"><option value="" selected disabled>— Pilih bulan laporan SO —</option></select><small id="soPeriodHelp" style="display:block;color:var(--muted);margin:7px 0 0 43px">Bulan berjalan akan memperbarui Status SO. Bulan sebelumnya tidak mengubah Status SO bulan berjalan.</small></div>
 <div class="field"><label for="t"><span class="ico">▤</span><span>Keterangan laporan (opsional)<small>Tambahkan keterangan agar mudah dikenali</small></span></label><input id="t" name="reportType" placeholder="Contoh: SO alat tulis bulan ini"></div>
-<div class="field"><label for="f"><span class="ico">↥</span><span>Pilih file<small>Pilih beberapa file sekaligus, atau pilih lagi untuk menambahkan file tanpa menghapus pilihan sebelumnya.</small></span></label><input id="f" name="file" type="file" multiple accept=".xls,.xlsx,.doc,.docx,.pdf"><div id="fileQueue" class="file-queue" hidden aria-live="polite"><div class="file-queue-head"><span id="fileQueueCount">0 file dipilih</span><span>Daftar upload</span></div><ul id="fileQueueList" class="file-queue-list"></ul></div></div>
+<div class="field"><label for="f"><span class="ico">↥</span><span>Pilih file<small>Upload file Excel, Word, atau PDF</small></span></label><input id="f" name="file" type="file" multiple required></div>
 <button id="sendBtn" type="submit">➤ &nbsp; Kirim Berkas ke Pusat　›</button>
 </form>
 <p id="msg" role="status" aria-live="polite">Siap mengirim berkas.</p>
+</section>
 
-<section class="daily-card" aria-live="polite" aria-label="Semangat hari ini">
+<section class="home-dashboard" id="homeDashboard"><section class="daily-card" aria-live="polite" aria-label="Semangat hari ini">
  <div class="daily-top"><span>☀️</span><span>Motivasi Nafkah • Humor • Berkah</span></div>
  <div class="daily-content"><h2 id="dailyTitle">Semangat Hari Ini</h2><p id="dailyMessage">Langkah kecil yang konsisten akan membawa hasil besar.</p></div>
  <div class="daily-footer"><span class="daily-date" id="dailyDate">Motivasi harian</span><button class="daily-refresh" id="dailyRefresh" type="button">😂 Motivasi lain</button></div>
@@ -124,26 +151,15 @@ main.show-sorter{min-height:calc(100vh - 36px)}
 <div id="allBranchStatus" class="branch-grid" aria-live="polite"></div>
 <button id="checkStatus" type="button">Periksa ulang semua status</button>
 </section>
-<p class="note">Status diperbarui otomatis setiap 30 detik. Riwayat berkas lama tidak dihapus. Jangan tutup halaman saat pengiriman berlangsung.</p>
+<p class="note">Status diperbarui otomatis setiap 30 detik. Riwayat berkas lama tidak dihapus. Jangan tutup halaman saat pengiriman berlangsung.</p></section>
 </main>
 <script>
-const sorterLink=document.getElementById('sortirExcelMenu');
 const sorterFrame=document.getElementById('sorterFrame');
-const backToUpload=document.getElementById('backToUpload');
-if(sorterLink){
- sorterLink.addEventListener('click',function(e){
-  e.preventDefault();
-  if(!sorterFrame.getAttribute('src')) sorterFrame.setAttribute('src','https://sobulananexcelsortir.netlify.app');
-  document.querySelector('main').classList.add('show-sorter');
-  document.getElementById('sorterView').scrollIntoView({behavior:'smooth',block:'start'});
- });
-}
-if(backToUpload){
- backToUpload.addEventListener('click',function(){
-  document.querySelector('main').classList.remove('show-sorter');
-  document.getElementById('uploadSection').scrollIntoView({behavior:'smooth',block:'start'});
- });
-}
+const appViews=['uploadView','progressView','sorterView'];
+function showHome(){document.body.classList.remove('view-open');appViews.forEach(id=>{const el=document.getElementById(id);if(el)el.classList.remove('active')});document.getElementById('homeDashboard').style.display='block';window.scrollTo({top:0,behavior:'smooth'});}
+function openAppView(id){appViews.forEach(viewId=>{const el=document.getElementById(viewId);if(el)el.classList.toggle('active',viewId===id)});document.body.classList.add('view-open');document.getElementById('homeDashboard').style.display='none';if(id==='sorterView'&&!sorterFrame.getAttribute('src'))sorterFrame.setAttribute('src','https://sobulananexcelsortir.netlify.app');window.scrollTo({top:0,behavior:'smooth'});}
+document.querySelectorAll('[data-open-view]').forEach(btn=>btn.addEventListener('click',()=>openAppView(btn.dataset.openView)));
+document.querySelectorAll('.view-home').forEach(btn=>btn.addEventListener('click',showHome));
 const dailyItems = [
   {title:"Allah Mengetahui Cara Kita Bekerja",message:"Allah berfirman dalam QS. At-Taubah: 105 agar kita bekerja, karena Allah, Rasul-Nya, dan orang-orang beriman akan melihat pekerjaan kita. Renungkan: tetaplah jujur saat menghitung uang, memeriksa stok, dan melayani pelanggan, sekalipun tidak ada yang mengawasi. Pekerjaan yang terlihat kecil pun diketahui Allah. Sumber: QS. At-Taubah: 105."},
   {title:"Amanah Tidak Boleh Ditukar dengan Untung",message:"Dalam QS. An-Nisa: 58, Allah memerintahkan agar amanah disampaikan kepada yang berhak. Barang toko bukan milik kita untuk diperlakukan sesuka hati. Uang harus dicatat dengan benar, barang dijaga, dan tanggung jawab ditunaikan. Jangan sampai keuntungan sesaat membuat kepercayaan hilang. Sumber: QS. An-Nisa: 58."},
@@ -172,17 +188,6 @@ renderDaily();
 const branchSelect=document.getElementById('b'),form=document.getElementById('uploadForm'),message=document.getElementById('msg'),sendBtn=document.getElementById('sendBtn');
 const category=document.getElementById('category'),allBranchStatus=document.getElementById('allBranchStatus'),periodLabel=document.getElementById('periodLabel');
 const soPeriodField=document.getElementById('soPeriodField'),soPeriod=document.getElementById('soPeriod');
-const fileInput=document.getElementById('f'),fileQueueBox=document.getElementById('fileQueue'),fileQueueList=document.getElementById('fileQueueList'),fileQueueCount=document.getElementById('fileQueueCount');
-let selectedUploadFiles=[];
-function renderFileQueue(){
- fileQueueBox.hidden=selectedUploadFiles.length===0;
- fileQueueCount.textContent=selectedUploadFiles.length+' file dipilih';
- fileQueueList.innerHTML=selectedUploadFiles.map((file,index)=>'<li class="file-queue-item"><span class="file-queue-name">'+String(index+1)+'. '+escapeQueueHtml(file.name)+' ('+formatQueueSize(file.size)+')</span><button class="file-queue-remove" type="button" data-remove-file="'+index+'" aria-label="Hapus '+escapeQueueHtml(file.name)+'">Hapus</button></li>').join('');
-}
-function escapeQueueHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function formatQueueSize(bytes){if(bytes<1024)return bytes+' B';if(bytes<1048576)return (bytes/1024).toFixed(1)+' KB';return (bytes/1048576).toFixed(2)+' MB';}
-fileInput.addEventListener('change',()=>{const added=Array.from(fileInput.files||[]);if(added.length){selectedUploadFiles.push(...added);renderFileQueue();}fileInput.value='';});
-fileQueueList.addEventListener('click',event=>{const button=event.target.closest('[data-remove-file]');if(!button)return;const index=Number(button.dataset.removeFile);if(Number.isInteger(index)&&index>=0&&index<selectedUploadFiles.length){selectedUploadFiles.splice(index,1);renderFileQueue();}});
 function jakartaYearMonth(){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit'}).formatToParts(new Date());return {year:parts.find(x=>x.type==='year').value,month:parts.find(x=>x.type==='month').value};}
 function updateCurrentDateTime(){const el=document.getElementById('currentDateTime');if(!el)return;const now=new Date();const date=new Intl.DateTimeFormat('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Jakarta'}).format(now);const time=new Intl.DateTimeFormat('id-ID',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,timeZone:'Asia/Jakarta'}).format(now);el.textContent=date+' • '+time+' WIB';}
 updateCurrentDateTime();setInterval(updateCurrentDateTime,1000);
@@ -291,7 +296,7 @@ async function loadBranches(){try{
 document.getElementById('checkStatus').addEventListener('click',checkSO);
 form.addEventListener('submit',async event=>{
 event.preventDefault();
-const files=selectedUploadFiles.slice();
+const files=Array.from(document.getElementById('f').files||[]);
 if(!category.value){message.textContent='Pilih jenis laporan terlebih dahulu.';category.focus();return}
 if(category.value==='SO Bulanan'&&!soPeriod.value){message.textContent='Pilih bulan laporan SO terlebih dahulu.';soPeriod.focus();return}
 if(!files.length){message.textContent='Pilih file terlebih dahulu.';return}
@@ -344,7 +349,7 @@ try{
  const worker=async()=>{while(next<states.length){const item=states[next++];await sendOne(item);}};
  await Promise.all(Array.from({length:Math.min(3,states.length)},()=>worker()));
  renderProgress(true);
- if(gagal===0){const sentBranch=branchSelect.value;form.reset();selectedUploadFiles=[];renderFileQueue();branchSelect.value=sentBranch;soPeriodField.hidden=true;soPeriod.required=false;await checkSO();}
+ if(gagal===0){const sentBranch=branchSelect.value;form.reset();branchSelect.value=sentBranch;soPeriodField.hidden=true;soPeriod.required=false;await checkSO();}
 }catch(err){message.textContent='Terjadi kendala saat proses upload: '+err.message+'\nPeriksa hasil tiap file sebelum mengirim ulang.';}
 finally{sendBtn.disabled=false;}
 });
@@ -355,4 +360,39 @@ branchSelect.addEventListener('change',sendMonitorHeartbeat);
 setInterval(checkSO,30000);
 setInterval(sendMonitorHeartbeat,30000);
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}))}
-</script></body></html>
+</script>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),btn=$('progressUpload');if(!btn)return;
+function loadXlsx(){return new Promise((resolve,reject)=>{if(window.XLSX)return resolve();const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';s.onload=resolve;s.onerror=()=>reject(Error('Pembaca Excel gagal dimuat. Periksa koneksi internet.'));document.head.appendChild(s);});}
+function code(v){return String(v??'').trim().replace(/\.0$/,'');}
+function findSheet(wb,n){const name=wb.SheetNames.find(x=>x.trim().toLowerCase()===n);if(!name)throw Error('Sheet "'+n+'" tidak ditemukan.');return XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:'',raw:false});}
+function headerIndex(rows,required){return rows.findIndex(r=>required.every(h=>r.some(c=>String(c).trim().toLowerCase()===h.toLowerCase())));}
+function col(row,name){return row.findIndex(c=>String(c).trim().toLowerCase()===name.toLowerCase());}
+btn.addEventListener('click',async()=>{
+ const msg=$('progressMsg'),file=$('progressFile').files[0],week=Number($('progressWeek').value);
+ if(!file){msg.textContent='Pilih file Excel terlebih dahulu.';return;}
+ btn.disabled=true;msg.textContent='Membaca dan memeriksa Excel...';
+ try{
+ await loadXlsx();const wb=XLSX.read(await file.arrayBuffer(),{type:'array',raw:false});
+ const cv=findSheet(wb,'hasil_cv'),adl=findSheet(wb,'hasil_adl'),un=findSheet(wb,'belum_opnam');
+ const ci=headerIndex(cv,['Kode Barang']),ai=headerIndex(adl,['Kode Barang']),ui=headerIndex(un,['Kode Barang','Stok ADL','Stok CV']);
+ if(ci<0||ai<0||ui<0)throw Error('Header kolom tidak sesuai format hasil opname.');
+ const cvCode=col(cv[ci],'Kode Barang'),adlCode=col(adl[ai],'Kode Barang'),uCode=col(un[ui],'Kode Barang'),uAdl=col(un[ui],'Stok ADL'),uCv=col(un[ui],'Stok CV');
+ const cvSet=new Set(cv.slice(ci+1).map(r=>code(r[cvCode])).filter(Boolean)),adlSet=new Set(adl.slice(ai+1).map(r=>code(r[adlCode])).filter(Boolean));
+ if(!cvSet.size||!adlSet.size)throw Error('Sheet hasil_cv atau hasil_adl tidak memiliki kode barang.');
+ if(cvSet.size!==adlSet.size||[...cvSet].some(x=>!adlSet.has(x)))throw Error('Daftar kode barang hasil_cv dan hasil_adl tidak sama. Periksa file sebelum dikirim.');
+ let belum=new Set();for(const r of un.slice(ui+1)){const k=code(r[uCode]),a=Number(String(r[uAdl]??'0').replace(/,/g,''))||0,v=Number(String(r[uCv]??'0').replace(/,/g,''))||0;if(k&&(a>0||v>0))belum.add(k);}
+ const overlap=[...belum].filter(x=>cvSet.has(x)).length;if(overlap)throw Error('Ada '+overlap+' kode barang yang tercatat sudah di-SO sekaligus belum_opnam. Upload dibatalkan untuk mencegah hitung ganda.');
+ const done=cvSet.size,total=done+belum.size,pct=total?Number((done/total*100).toFixed(2)):0;
+ const branch=$('b').value;if(!branch)throw Error('Pilih cabang terlebih dahulu pada form Kirim Berkas ADL.');
+ msg.textContent='Mengirim progres '+pct+'% ('+done+' sudah SO, '+belum.size+' belum SO)...';
+ const payload={branch,week,done,pending:belum.size,total,percent:pct,fileName:file.name,cvCount:cvSet.size,adlCount:adlSet.size,unopnameCount:belum.size,uploadedAt:new Date().toISOString()};
+ const res=await fetch('/api/so-progress',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'}),data=await res.json();
+ if(!res.ok||!data.ok)throw Error(data.error||'Gagal menyimpan progres.');
+ msg.innerHTML='<b style="color:#15803d">Berhasil dikirim!</b><br>Progres: '+pct+'% · Sudah SO: '+done+' · Belum SO: '+belum.size+'<br>Minggu '+week+'. Upload ulang minggu yang sama akan memperbarui laporan.';
+ }catch(e){msg.textContent='Gagal: '+e.message;}finally{btn.disabled=false;}
+});
+})();
+</script>
+\n</body></html>
