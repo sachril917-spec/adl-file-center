@@ -342,6 +342,29 @@ async function monitorDevices(req, e) {
   return J({ ok: true, devices });
 }
 
+
+async function saveSOProgress(req,e){
+ let d;try{d=await req.json()}catch{return J({ok:false,error:"Data progres tidak valid."},400)}
+ const branch=String(d.branch||""),week=Number(d.week),done=Number(d.done),pending=Number(d.pending),total=Number(d.total),percent=Number(d.percent);
+ if(!(await getBranches(e)).includes(branch))return J({ok:false,error:"Cabang tidak valid."},400);
+ if(![2,3,4].includes(week)||![done,pending,total].every(Number.isSafeInteger)||done<1||pending<0||total!==done+pending||!Number.isFinite(percent)||Math.abs(percent-(done/total*100))>0.02)return J({ok:false,error:"Angka progres tidak valid."},400);
+ if(String(d.fileName||"").length>180)return J({ok:false,error:"Nama file terlalu panjang."},400);
+ const now=new Date(),period=jakartaPeriod(now),stamp=now.toISOString(),safeBranch=clean(branch),base=`so-progress/${period.year}-${period.month}/${safeBranch}/minggu-${week}`;
+ const record={branch,year:period.year,month:period.month,week,done,pending,total,percent:Number(percent.toFixed(2)),fileName:String(d.fileName||""),cvCount:Number(d.cvCount)||0,adlCount:Number(d.adlCount)||0,unopnameCount:Number(d.unopnameCount)||pending,uploadedAt:stamp};
+ const previous=await s(e,base+"/latest.json","GET");let old=null;if(previous.ok){try{old=await previous.json()}catch{}}
+ const history={...record,previous:old?{done:old.done,pending:old.pending,total:old.total,percent:old.percent,uploadedAt:old.uploadedAt}:null};
+ const hkey=base+"/history/"+stamp.replace(/[:.]/g,"-")+"_"+crypto.randomUUID()+".json";
+ const hist=await s(e,hkey,"PUT",JSON.stringify(history),{"Content-Type":"application/json"});if(!hist.ok)return J({ok:false,error:"Gagal menyimpan riwayat progres."},502);
+ const latest=await s(e,base+"/latest.json","PUT",JSON.stringify(record),{"Content-Type":"application/json"});if(!latest.ok)return J({ok:false,error:"Riwayat tersimpan, tetapi pembaruan progres terbaru gagal."},502);
+ await cacheDelete(e,"listing");return J({ok:true,record,message:"Progres berhasil disimpan."});
+}
+async function getSOProgress(e){
+ if(!await adminSessionValid(new Request("https://local.invalid",{headers:{Cookie:""}}),e)){} 
+ const period=jakartaPeriod(),prefix=`so-progress/${period.year}-${period.month}/`,files=await list(e),keys=files.filter(x=>String(x.key||"").startsWith(prefix)&&String(x.key||"").endsWith("/latest.json"));
+ const records=[];for(const f of keys){try{const r=await s(e,f.key,"GET");if(r.ok)records.push(await r.json())}catch{}}
+ records.sort((a,b)=>String(a.branch).localeCompare(String(b.branch))||Number(a.week)-Number(b.week));
+ return J({ok:true,records});
+}
 export default {async fetch(req,e){if(req.method==="OPTIONS")return new Response(null,{status:204,headers:H});const url=new URL(req.url),p=url.pathname;if(p==="/api/health")return J({ok:true,storage:"Backblaze B2"});
 try{
  if(p==="/api/monitor/heartbeat"&&req.method==="POST")
