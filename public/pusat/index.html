@@ -387,6 +387,37 @@ body:has(#loginBox:not(.hidden)) #status{display:none!important}
 @media(prefers-reduced-motion:reduce){body:has(#loginBox:not(.hidden)) main{animation:none}}
 </style>
 
+
+<style id="adl-pusat-isolated-menu">
+/* Menu utama hanya menjadi beranda; setiap fitur dibuka sendiri dengan tombol kembali. */
+.adl-feature-back{
+ display:inline-flex!important;align-items:center;justify-content:center;gap:8px;
+ min-height:48px!important;margin:0 0 18px!important;padding:12px 20px!important;
+ border:0!important;border-radius:15px!important;
+ background:linear-gradient(135deg,#123b78,#1769d2)!important;color:#fff!important;
+ font-weight:800!important;font-size:15px!important;
+ box-shadow:0 8px 20px rgba(23,105,210,.22)!important;
+}
+.adl-feature-back:active{transform:scale(.98)}
+body.adl-section-mode:not([data-adl-section="overview"]) #adlOverview,
+body.adl-section-mode:not([data-adl-section="overview"]) #adlSectionNav{display:none!important}
+body.adl-section-mode[data-adl-section="overview"] #adlOverview,
+body.adl-section-mode[data-adl-section="overview"] #adlSectionNav{display:block!important}
+body.adl-section-mode:not([data-adl-section="soStatus"]) #adlSoStatus,
+body.adl-section-mode:not([data-adl-section="progressSO"]) #adlProgressSO,
+body.adl-section-mode:not([data-adl-section="soFinal"]) #soFinalCard,
+body.adl-section-mode:not([data-adl-section="archive"]) #adlArchive,
+body.adl-section-mode:not([data-adl-section="monitoring"]) #adlMonitoring{display:none!important}
+body.adl-section-mode[data-adl-section="soStatus"] #adlSoStatus,
+body.adl-section-mode[data-adl-section="progressSO"] #adlProgressSO,
+body.adl-section-mode[data-adl-section="soFinal"] #soFinalCard,
+body.adl-section-mode[data-adl-section="archive"] #adlArchive,
+body.adl-section-mode[data-adl-section="monitoring"] #adlMonitoring{display:block!important}
+@media(max-width:650px){
+ .adl-feature-back{width:100%!important;margin-bottom:16px!important;font-size:15px!important}
+}
+</style>
+
 </head><body><main>
 <section class="card" id="adlOverview"><h1>📥 Pusat Berkas ADL</h1><div class="sub">Daftar berkas dari seluruh cabang. Data diperbarui otomatis setiap 30 detik.</div>
 <div id="loginBox" class="loginBox"><h2>🔐 Login Admin</h2><p>Masuk untuk melihat daftar dan mengunduh berkas cabang.</p><form id="loginForm"><div class="loginRow"><div class="loginPasswordWrap"><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Masukkan kata sandi admin" required><button class="eyeBtn" type="button" data-toggle-password="adminPassword" aria-label="Tampilkan kata sandi" title="Tampilkan kata sandi">👁</button></div><button id="loginBtn" type="submit">Masuk</button></div></form><div id="loginMsg" class="loginMsg" aria-live="polite"></div></div><div id="adminBar" class="adminBar hidden"><span>Admin sudah masuk.</span><div class="adminTools"><button id="settingsToggle" class="settingsBtn" type="button" aria-expanded="false" title="Pengaturan admin">⚙ Pengaturan</button><button id="logoutBtn" class="logoutBtn" type="button">Keluar</button></div></div>
@@ -574,39 +605,72 @@ setInterval(()=>{
 (function(){
  const nav=document.getElementById('adlSectionNav'), items=document.getElementById('adlNavItems'), toggle=document.getElementById('adlMenuToggle');
  if(!nav||!items||!toggle)return;
- const SECTION_KEY='adlPusatActiveSectionV2', MENU_KEY='adlPusatMenuCollapsedV2';
+ const SECTION_KEY='adlPusatActiveSectionV3';
  const validSections=['overview','soStatus','progressSO','soFinal','archive','monitoring'];
+ const targets={overview:'adlOverview',soStatus:'adlSoStatus',progressSO:'adlProgressSO',soFinal:'soFinalCard',archive:'adlArchive',monitoring:'adlMonitoring'};
+ let returning=false;
  function loggedIn(){return !document.getElementById('adminBar')?.classList.contains('hidden');}
  function activeSection(){const v=document.body.dataset.adlSection||localStorage.getItem(SECTION_KEY)||'overview';return validSections.includes(v)?v:'overview';}
- function showSection(name,opts={}){
-   if(!loggedIn())return;
-   if(!validSections.includes(name))name='overview';
-   document.body.classList.add('adl-section-mode');document.body.dataset.adlSection=name;
-   try{localStorage.setItem(SECTION_KEY,name)}catch(e){}
-   items.querySelectorAll('[data-section]').forEach(b=>{const on=b.dataset.section===name;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
-   nav.classList.remove('hidden');
-   const targets={overview:'adlOverview',soStatus:'adlSoStatus',progressSO:'adlProgressSO',soFinal:'soFinalCard',archive:'adlArchive',monitoring:'adlMonitoring'};
-   const target=document.getElementById(targets[name]||'adlOverview');
-   if(target&&opts.scroll!==false){const y=target.getBoundingClientRect().top+window.scrollY- (nav.offsetHeight+18);window.scrollTo({top:Math.max(0,y),behavior:opts.behavior||'smooth'});}
+ function addBackButtons(){
+  Object.keys(targets).filter(k=>k!=='overview').forEach(k=>{
+   const el=document.getElementById(targets[k]);if(!el||el.querySelector('.adl-feature-back'))return;
+   const b=document.createElement('button');b.type='button';b.className='adl-feature-back';b.textContent='←  Kembali ke Menu Utama';
+   b.addEventListener('click',()=>goHome(true));
+   el.insertBefore(b,el.firstChild);
+  });
  }
- items.addEventListener('click',e=>{const b=e.target.closest('[data-section]');if(b)showSection(b.dataset.section)});
- toggle.addEventListener('click',()=>{const collapsed=nav.classList.toggle('collapsed');toggle.setAttribute('aria-expanded',String(!collapsed));toggle.textContent=collapsed?'☰ Buka menu':'☰ Menu';try{localStorage.setItem(MENU_KEY,collapsed?'1':'0')}catch(e){}});
- try{if(localStorage.getItem(MENU_KEY)==='1'){nav.classList.add('collapsed');toggle.setAttribute('aria-expanded','false');toggle.textContent='☰ Buka menu'}}catch(e){}
+ function showSection(name,opts={}){
+  if(!loggedIn())return;
+  if(!validSections.includes(name))name='overview';
+  document.body.classList.add('adl-section-mode');document.body.dataset.adlSection=name;
+  try{localStorage.setItem(SECTION_KEY,name)}catch(e){}
+  items.querySelectorAll('[data-section]').forEach(b=>{const on=b.dataset.section===name;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+  addBackButtons();
+  nav.classList.toggle('hidden',name!=='overview');
+  nav.classList.remove('collapsed');
+  toggle.setAttribute('aria-expanded','true');toggle.textContent='☰ Menu';
+  const target=document.getElementById(targets[name]||targets.overview);
+  if(target&&opts.scroll!==false){window.scrollTo({top:0,behavior:opts.behavior||'smooth'});}
+ }
+ function goHome(fromBack){
+  if(!loggedIn())return;
+  returning=true;
+  showSection('overview',{scroll:true});
+  if(fromBack&&history.state&&history.state.adlPusatFeature){history.replaceState({adlPusatHome:true},'',location.href)}
+  returning=false;
+ }
+ items.addEventListener('click',e=>{
+  const b=e.target.closest('[data-section]');if(!b)return;
+  const name=b.dataset.section;
+  if(name!=='overview'&&activeSection()==='overview')history.pushState({adlPusatFeature:true},'',location.href);
+  showSection(name,{scroll:true});
+ });
+ toggle.addEventListener('click',()=>{const collapsed=nav.classList.toggle('collapsed');toggle.setAttribute('aria-expanded',String(!collapsed));toggle.textContent=collapsed?'☰ Buka menu':'☰ Menu'});
  const originalLoad=window.load;
  if(typeof originalLoad==='function'){
-   window.load=async function(){const result=await originalLoad.apply(this,arguments);if(loggedIn()){nav.classList.remove('hidden');showSection(activeSection(),{scroll:false})}else if(!document.documentElement.classList.contains('adl-session-restoring')){nav.classList.add('hidden');document.body.classList.remove('adl-section-mode');delete document.body.dataset.adlSection}return result}
+  window.load=async function(){
+   const result=await originalLoad.apply(this,arguments);
+   if(loggedIn()){showSection(activeSection(),{scroll:false})}
+   else if(!document.documentElement.classList.contains('adl-session-restoring')){
+    nav.classList.add('hidden');document.body.classList.remove('adl-section-mode');delete document.body.dataset.adlSection;
+   }
+   return result;
+  };
  }
- document.getElementById('logoutBtn')?.addEventListener('click',()=>{nav.classList.add('hidden');document.body.classList.remove('adl-section-mode');delete document.body.dataset.adlSection;try{localStorage.removeItem(SECTION_KEY)}catch(e){}},{capture:true});
- // Restore the last selected section after a full refresh without forcing the page back to the top/home.
- if(loggedIn()){nav.classList.remove('hidden');showSection(activeSection(),{scroll:false})}
+ document.getElementById('logoutBtn')?.addEventListener('click',()=>{
+  nav.classList.add('hidden');document.body.classList.remove('adl-section-mode');delete document.body.dataset.adlSection;
+  try{localStorage.removeItem(SECTION_KEY)}catch(e){}
+ },{capture:true});
+ if(loggedIn())showSection(activeSection(),{scroll:false});
  window.addEventListener('pageshow',()=>{if(loggedIn())showSection(activeSection(),{scroll:false})});
- setInterval(()=>{
-  if(loggedIn()&&activeSection()==='monitoring'){
-    loadDeviceMonitoring();
-  }
-},30000);
- // Saat refresh, jangan menganggap gangguan jaringan sementara sebagai logout. Bagian aktif dipulihkan setelah data selesai dimuat.
- window.addEventListener('DOMContentLoaded',()=>{try{const saved=localStorage.getItem(SECTION_KEY);if(validSections.includes(saved))document.body.dataset.adlSection=saved}catch(e){}});
+ window.addEventListener('popstate',()=>{
+  if(loggedIn()&&activeSection()!=='overview')goHome(false);
+ });
+ window.addEventListener('DOMContentLoaded',()=>{
+  try{const saved=localStorage.getItem(SECTION_KEY);if(validSections.includes(saved))document.body.dataset.adlSection=saved}catch(e){}
+  addBackButtons();
+ });
+ setInterval(()=>{if(loggedIn()&&activeSection()==='monitoring')loadDeviceMonitoring()},30000);
 })();
 </script>
 
