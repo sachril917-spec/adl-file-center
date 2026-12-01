@@ -96,12 +96,12 @@ main.show-sorter{min-height:calc(100vh - 36px)}
 </section>
 <form id="uploadForm">
 <div class="field"><label for="b"><span class="ico">▣</span><span>Cabang<small>Pilih cabang tempat Anda bekerja</small></span></label><select id="b" name="branch" required><option value="">Memuat daftar cabang...</option></select></div>
-<div class="field"><label for="category"><span class="ico">▱</span><span>Kategori laporan<small>Pilih jenis laporan yang akan dikirim</small></span></label><select id="category" name="reportCategory" required>
-<option value="" selected disabled>— Pilih kategori terlebih dahulu —</option>
-<option value="File SO">SO Tepat Waktu</option>
-<option value="SO Susulan">SO Susulan</option>
+<div class="field"><label for="category"><span class="ico">▱</span><span>Jenis laporan<small>Pilih jenis laporan yang akan dikirim</small></span></label><select id="category" name="reportCategory" required>
+<option value="" selected disabled>— Pilih jenis laporan terlebih dahulu —</option>
+<option value="SO Bulanan">SO Bulanan</option>
 <option value="Bukan SO">Bukan SO</option>
 </select></div>
+<div class="field" id="soPeriodField" hidden><label for="soPeriod"><span class="ico">▤</span><span>Bulan laporan SO<small>Pilih bulan sesuai isi laporan. Jika bulan lalu, otomatis dicatat sebagai SO Susulan.</small></span></label><select id="soPeriod" name="soPeriod" aria-describedby="soPeriodHelp"><option value="" selected disabled>— Pilih bulan laporan SO —</option></select><small id="soPeriodHelp" style="display:block;color:var(--muted);margin:7px 0 0 43px">Bulan berjalan akan memperbarui Status SO. Bulan sebelumnya tidak mengubah Status SO bulan berjalan.</small></div>
 <div class="field"><label for="t"><span class="ico">▤</span><span>Keterangan laporan (opsional)<small>Tambahkan keterangan agar mudah dikenali</small></span></label><input id="t" name="reportType" placeholder="Contoh: SO alat tulis bulan ini"></div>
 <div class="field"><label for="f"><span class="ico">↥</span><span>Pilih file<small>Upload file Excel, Word, atau PDF</small></span></label><input id="f" name="file" type="file" multiple required></div>
 <button id="sendBtn" type="submit">➤ &nbsp; Kirim Berkas ke Pusat　›</button>
@@ -169,6 +169,11 @@ renderDaily();
 
 const branchSelect=document.getElementById('b'),form=document.getElementById('uploadForm'),message=document.getElementById('msg'),sendBtn=document.getElementById('sendBtn');
 const category=document.getElementById('category'),allBranchStatus=document.getElementById('allBranchStatus'),periodLabel=document.getElementById('periodLabel');
+const soPeriodField=document.getElementById('soPeriodField'),soPeriod=document.getElementById('soPeriod');
+function jakartaYearMonth(){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit'}).formatToParts(new Date());return {year:parts.find(x=>x.type==='year').value,month:parts.find(x=>x.type==='month').value};}
+function setupSoPeriods(){const now=jakartaYearMonth(),cy=Number(now.year),cm=Number(now.month);soPeriod.innerHTML='<option value="" selected disabled>— Pilih bulan laporan SO —</option>';const names=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];for(let y=cy;y>=cy-4;y--){const end=y===cy?cm:12;for(let m=end;m>=1;m--){const value=String(y)+'-'+String(m).padStart(2,'0');soPeriod.add(new Option(names[m-1]+' '+y,value));}}}
+setupSoPeriods();
+category.addEventListener('change',()=>{const isSO=category.value==='SO Bulanan';soPeriodField.hidden=!isSO;soPeriod.required=isSO;if(!isSO)soPeriod.value='';});
 // Heartbeat monitoring berjalan di latar belakang tanpa indikator koneksi di halaman.
 const deviceIdKey='adl-cabang-device-id';
 let deviceId=localStorage.getItem(deviceIdKey);
@@ -270,10 +275,10 @@ async function loadBranches(){try{
  }catch(e){branchSelect.innerHTML='<option value="">Daftar cabang gagal dimuat</option>';periodLabel.className='status err';periodLabel.textContent='Gagal memuat daftar cabang. Periksa koneksi lalu muat ulang halaman.';message.textContent='Gagal memuat daftar cabang. Periksa koneksi lalu muat ulang halaman.'}}
 document.getElementById('checkStatus').addEventListener('click',checkSO);
 form.addEventListener('submit',async event=>{event.preventDefault();const files=document.getElementById('f').files;
-if(!category.value){message.textContent='Pilih salah satu kategori laporan terlebih dahulu.';category.focus();return}if(!files.length){message.textContent='Pilih file terlebih dahulu.';return}if(!branchSelect.value){message.textContent='Pilih cabang terlebih dahulu.';return}
+if(!category.value){message.textContent='Pilih jenis laporan terlebih dahulu.';category.focus();return}if(category.value==='SO Bulanan'&&!soPeriod.value){message.textContent='Pilih bulan laporan SO terlebih dahulu.';soPeriod.focus();return}if(!files.length){message.textContent='Pilih file terlebih dahulu.';return}if(!branchSelect.value){message.textContent='Pilih cabang terlebih dahulu.';return}
 sendBtn.disabled=true;let berhasil=0,gagal=0;const hasil=[];
 try{for(let i=0;i<files.length;i++){const data=new FormData();data.append('branch',branchSelect.value);
-const detail=document.getElementById('t').value.trim();data.append('reportType',category.value);
+const detail=document.getElementById('t').value.trim();data.append('reportCategory',category.value);if(category.value==='SO Bulanan'){const parts=soPeriod.value.split('-');data.append('reportYear',parts[0]);data.append('reportMonth',parts[1]);}data.append('reportType',category.value);if(detail)data.append('note',detail);
 data.append('file',files[i]);message.textContent='SEDANG MENGIRIM '+(i+1)+'/'+files.length+'\n'+files[i].name+'\nMohon jangan tutup halaman.'+(detail?'\nKeterangan: '+detail:'');
 try{
  const response=await fetch('/api/upload',{method:'POST',body:data});
@@ -287,7 +292,7 @@ try{
 message.textContent='PROSES BERJALAN\nBerhasil & terverifikasi: '+berhasil+' | Gagal: '+gagal+'\n\n'+hasil.join('\n\n');
 }
 message.textContent=(gagal===0?'SEMUA FILE BERHASIL & TERVERIFIKASI.':'PROSES SELESAI — ADA FILE GAGAL.')+'\nBerhasil & terverifikasi: '+berhasil+'\nGagal/tidak utuh: '+gagal+'\n\n'+hasil.join('\n\n');
-if(gagal===0){const sentBranch=branchSelect.value;form.reset();branchSelect.value=sentBranch;await checkSO()}
+if(gagal===0){const sentBranch=branchSelect.value;form.reset();branchSelect.value=sentBranch;soPeriodField.hidden=true;soPeriod.required=false;await checkSO()}
 }finally{sendBtn.disabled=false}});
 
 loadBranches();
