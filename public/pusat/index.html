@@ -404,7 +404,7 @@ body:has(#loginBox:not(.hidden)) #status{display:none!important}
     <button type="button" data-section="monitoring">📱 Monitoring HP</button>
   </div>
 </nav>
-<section class="card" id="adlProgressSO"><h2>📊 Kontrol Progres SO Mingguan</h2><div class="sub">Laporan progres opname per cabang. Upload ulang pada minggu yang sama memperbarui angka terbaru, sedangkan riwayat sebelumnya tetap tersimpan.</div><div class="period" style="margin-top:12px"><button id="progressSOReload" type="button">↻ Muat progres</button><span id="progressSOStatus" class="status">Memuat laporan progres...</span></div><div id="progressSOSummary" class="so-stats"></div><div id="progressSOTable" style="overflow:auto;margin-top:12px"></div></section>
+<section class="card" id="adlProgressSO"><h2>📊 Grafik Kontrol Progres SO Cabang</h2><div class="sub">Menampilkan seluruh cabang untuk periode bulan berjalan. Cabang yang belum mengirim akan tetap tampil 0% dan berstatus Belum cek. Data bulan baru otomatis mulai dari 0%; riwayat bulan sebelumnya tetap tersimpan.</div><div class="period" style="margin-top:12px"><strong id="progressSOPeriod" style="align-self:center;color:#174477">Periode: —</strong><button id="progressSOReload" type="button">↻ Muat progres</button></div><div id="progressSOStatus" class="status">Memuat laporan progres...</div><div id="progressSOSummary" class="so-stats"></div><div id="progressSOTable" style="margin-top:14px"></div></section>
 <section class="card" id="adlSoStatus"><h2>✅ Status File SO per Cabang</h2><div class="sub">Centang otomatis berdasarkan File SO pada periode terpilih. Riwayat bulan sebelumnya tetap tersimpan.</div><div class="so-stats"><div class="so-stat"><span>Sudah mengirim SO</span><strong id="doneCount">—</strong></div><div class="so-stat"><span>Belum mengirim SO</span><strong id="pendingCount">—</strong></div></div><div class="period"><select id="soMonth" aria-label="Bulan"></select><select id="soYear" aria-label="Tahun"></select><button id="soReload" type="button">Periksa SO</button><button id="soShareWhatsApp" type="button" style="background:#15803d;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:700">Bagikan Status ke WhatsApp</button></div><div id="soStatus" class="status">Memuat status SO...</div><div id="soList" class="so-grid"></div></section>
 
 <section class="card" id="soFinalCard"><h2>📊 SO Final & Perbandingan</h2><div class="sub">Khusus admin. Simpan berkas SO Final per cabang/periode, lalu bandingkan file Excel untuk menampilkan barang yang berbeda saja. Kode barang dibaca sebagai teks agar nol di depan tidak hilang.</div>
@@ -614,17 +614,33 @@ setInterval(()=>{
 (()=>{
 const btn=document.getElementById('progressSOReload');if(!btn)return;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const monthNames=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const fmtDate=v=>v?new Date(v).toLocaleString('id-ID',{dateStyle:'short',timeStyle:'short'}):'—';
 async function loadProgressSO(){
- const status=document.getElementById('progressSOStatus'),summary=document.getElementById('progressSOSummary'),table=document.getElementById('progressSOTable');
+ const status=document.getElementById('progressSOStatus'),summary=document.getElementById('progressSOSummary'),table=document.getElementById('progressSOTable'),period=document.getElementById('progressSOPeriod');
  btn.disabled=true;status.textContent='Mengambil laporan progres...';
  try{
  const r=await fetch('/api/admin/so-progress',{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Gagal mengambil progres.');
- const records=d.records||[],branches=[...new Set(records.map(x=>x.branch))],weeks=[2,3,4];
- summary.innerHTML='<div class="so-stat"><span>Cabang mengirim</span><strong>'+branches.length+'</strong></div><div class="so-stat"><span>Total laporan minggu</span><strong>'+records.length+'</strong></div>';
- if(!records.length){table.innerHTML='<div class="status">Belum ada progres SO yang diupload.</div>';status.textContent='Data berhasil diperbarui.';return;}
- let html='<table style="width:100%;border-collapse:collapse;min-width:620px"><thead><tr><th style="text-align:left;padding:9px;border-bottom:1px solid #ddd">Cabang</th>'+weeks.map(w=>'<th style="padding:9px;border-bottom:1px solid #ddd">Minggu '+w+'</th>').join('')+'</tr></thead><tbody>';
- for(const branch of branches){html+='<tr><td style="padding:9px;border-bottom:1px solid #eee;font-weight:700">'+esc(branch)+'</td>';for(const week of weeks){const x=records.find(y=>y.branch===branch&&Number(y.week)===week);html+='<td style="padding:9px;border-bottom:1px solid #eee">'+(x?'<b>'+Number(x.percent).toFixed(2)+'%</b><br><small>'+Number(x.done).toLocaleString('id-ID')+' sudah · '+Number(x.pending).toLocaleString('id-ID')+' belum</small><br><small>'+esc(fmtDate(x.uploadedAt))+'</small>':'<span style="color:#94a3b8">Belum upload</span>')+'</td>';}html+='</tr>';}
- html+='</tbody></table>';table.innerHTML=html;status.textContent='Laporan diperbarui. '+records.length+' data progres tersedia.';
+ const branches=d.branches||[],records=d.records||[],weekNames={2:'Minggu kedua',3:'Minggu ketiga',4:'Minggu keempat'};
+ period.textContent='Periode: '+(monthNames[Number(d.month)-1]||d.month)+' '+d.year;
+ const submitted=branches.filter(b=>records.some(x=>x.branch===b&&x.uploadedAt));
+ const reports=records.filter(x=>x.uploadedAt),done=reports.reduce((n,x)=>n+Number(x.done||0),0),pending=reports.reduce((n,x)=>n+Number(x.pending||0),0);
+ summary.innerHTML='<div class="so-stat"><span>Cabang sudah cek/kirim</span><strong>'+submitted.length+' / '+branches.length+'</strong></div><div class="so-stat"><span>Laporan minggu masuk</span><strong>'+reports.length+' / '+(branches.length*3)+'</strong></div><div class="so-stat"><span>Total barang sudah SO</span><strong>'+done.toLocaleString('id-ID')+'</strong></div><div class="so-stat"><span>Total barang belum SO</span><strong>'+pending.toLocaleString('id-ID')+'</strong></div>';
+ if(!branches.length){table.innerHTML='<div class="empty">Daftar cabang belum tersedia.</div>';status.textContent='Tidak ada data cabang.';return;}
+ let html='';
+ for(const branch of branches){
+  const br=records.filter(x=>x.branch===branch),sent=br.filter(x=>x.uploadedAt).length;
+  html+='<article style="border:1px solid #dfe7f2;border-radius:16px;padding:14px;margin:12px 0;background:#fff">';
+  html+='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px"><strong style="font-size:16px;color:#17365f">'+esc(branch)+'</strong><span class="badge '+(sent?'done':'pending')+'">'+(sent?'Sudah cek · '+sent+'/3 minggu':'Belum cek')+'</span></div>';
+  for(const x of br){const pct=Math.max(0,Math.min(100,Number(x.percent)||0)),uploaded=!!x.uploadedAt;
+   html+='<div style="margin:10px 0 13px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:5px"><b>'+weekNames[x.week]+'</b><b>'+pct.toFixed(2)+'%</b></div>';
+   html+='<div style="height:12px;background:#e9eff7;border-radius:99px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:linear-gradient(90deg,#1559c7,#2b9cf0);border-radius:99px"></div></div>';
+   html+='<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#64748b;font-size:12px;margin-top:5px"><span>Sudah: '+Number(x.done||0).toLocaleString('id-ID')+' barang</span><span>Belum: '+Number(x.pending||0).toLocaleString('id-ID')+' barang</span></div>';
+   html+='<div style="font-size:11px;color:#8491a3;margin-top:3px">'+(uploaded?'Dikirim: '+fmtDate(x.uploadedAt):'Belum mengirim progres')+'</div></div>';
+  }
+  html+='</article>';
+ }
+ table.innerHTML=html;status.textContent='Data periode berjalan berhasil diperbarui. Cabang tanpa laporan tetap ditampilkan 0%. '+reports.length+' laporan masuk.';
  }catch(e){status.textContent='Gagal memuat progres: '+e.message;}finally{btn.disabled=false;}
 }
 btn.addEventListener('click',loadProgressSO);
