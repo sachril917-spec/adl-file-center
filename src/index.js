@@ -69,7 +69,16 @@ async function upload(req,e){
   try { f = await req.formData(); }
   catch { return J({ok:false,error:"Form upload tidak terbaca. Silakan pilih ulang file."},400); }
 
-  const file=f.get("file"),branch=f.get("branch"),type=f.get("reportType")||"Berkas";
+  const file=f.get("file"),branch=f.get("branch"),category=String(f.get("reportCategory")||""),note=String(f.get("note")||"").trim();
+  if(!["SO Bulanan","Bukan SO"].includes(category))return J({ok:false,error:"Pilih jenis laporan: SO Bulanan atau Bukan SO."},400);
+  let y,m,type;
+  const current=jakartaPeriod();
+  if(category==="SO Bulanan"){
+    y=String(f.get("reportYear")||"");m=String(f.get("reportMonth")||"");
+    if(!/^\d{4}$/.test(y)||!/^(0[1-9]|1[0-2])$/.test(m))return J({ok:false,error:"Pilih bulan dan tahun laporan SO terlebih dahulu."},400);
+    if(y>current.year||(y===current.year&&m>current.month))return J({ok:false,error:"Bulan laporan SO tidak boleh melebihi bulan berjalan."},400);
+    type=(y===current.year&&m===current.month)?"File SO":"SO Susulan";
+  }else{y=current.year;m=current.month;type="Bukan SO";}
   if(!(file instanceof File))return J({ok:false,error:"File belum dipilih."},400);
   if(file.size<=0)return J({ok:false,error:"File kosong tidak boleh dikirim."},400);
   if(file.size>25*1024*1024)return J({ok:false,error:"Ukuran file maksimal 25 MB."},400);
@@ -77,7 +86,7 @@ async function upload(req,e){
   const branches=await getBranches(e);
   if(!branches.includes(branch))return J({ok:false,error:"Cabang tidak valid atau sudah dihapus. Muat ulang aplikasi Cabang."},400);
 
-  const d=new Date(),period=jakartaPeriod(d),y=period.year,m=period.month;
+  const d=new Date();
   const k=`${y}/${m}/${clean(branch)}/${clean(type)}/${d.toISOString().replace(/[:.]/g,"-")}_${crypto.randomUUID()}_${clean(file.name)}`;
 
   // Simpan byte asli, lalu hitung checksum untuk memastikan isi tidak berubah.
@@ -85,7 +94,7 @@ async function upload(req,e){
   const originalHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)))
     .map(v=>v.toString(16).padStart(2,"0")).join("");
 
-  const put=await s(e,k,"PUT",bytes,{"Content-Type":file.type||"application/octet-stream","x-amz-meta-adl-sha256":originalHash});
+  const put=await s(e,k,"PUT",bytes,{"Content-Type":file.type||"application/octet-stream","x-amz-meta-adl-sha256":originalHash,"x-amz-meta-adl-category":category,"x-amz-meta-adl-note":clean(note).slice(0,180)});
   if(put.ok){await cacheDelete(e,"listing");await cacheDelete(e,"file",k);}
   if(!put.ok)return J({ok:false,verified:false,error:put.status===403
     ?"Backblaze menolak izin MENULIS (HTTP 403). Periksa Application Key: aktifkan writeFiles untuk bucket ADL."
@@ -118,7 +127,7 @@ async function upload(req,e){
   return J({
     ok:true,verified:true,key:k,receivedAt:d.toISOString(),
     size:file.size,sha256:originalHash,
-    message:"Upload berhasil dan file sudah diverifikasi utuh."
+    message:"Upload berhasil dan file sudah diverifikasi utuh.",category:type,period:y+"-"+m,statusAffectsSO:type==="File SO"
   });
 }
 function jakartaPeriod(date=new Date()){const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit"}).formatToParts(date);return{year:p.find(x=>x.type==="year").value,month:p.find(x=>x.type==="month").value};}
