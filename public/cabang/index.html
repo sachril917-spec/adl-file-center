@@ -63,6 +63,7 @@ main.show-sorter{min-height:calc(100vh - 36px)}
 <body>
 <main>
 <div class="brand"><img src="/icons/adl-cabang-192.png" alt="Logo ADL Cabang"><div><h1>Kirim Berkas <span style="color:#ffd15b">ADL</span></h1><p class="sub">Kirim laporan cabang ke pusat dengan mudah</p></div></div>
+<div id="currentDateTime" role="timer" aria-live="off" style="margin:-10px 24px 18px;padding:10px 13px;border:1px solid #d9e7fb;border-radius:13px;background:#f4f8ff;color:#24456f;font-size:13px;font-weight:700;text-align:center">Memuat tanggal dan jam...</div>
 <section class="menu-area" aria-label="Pilihan fitur aplikasi">
  <div class="menu-area-title">PILIH FITUR APLIKASI</div>
  <nav class="main-menus" aria-label="Menu utama aplikasi">
@@ -171,7 +172,9 @@ const branchSelect=document.getElementById('b'),form=document.getElementById('up
 const category=document.getElementById('category'),allBranchStatus=document.getElementById('allBranchStatus'),periodLabel=document.getElementById('periodLabel');
 const soPeriodField=document.getElementById('soPeriodField'),soPeriod=document.getElementById('soPeriod');
 function jakartaYearMonth(){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit'}).formatToParts(new Date());return {year:parts.find(x=>x.type==='year').value,month:parts.find(x=>x.type==='month').value};}
-function setupSoPeriods(){const now=jakartaYearMonth(),cy=Number(now.year),cm=Number(now.month);soPeriod.innerHTML='<option value="" selected disabled>— Pilih bulan laporan SO —</option>';const names=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];for(let y=cy;y>=cy-4;y--){const end=y===cy?cm:12;for(let m=end;m>=1;m--){const value=String(y)+'-'+String(m).padStart(2,'0');soPeriod.add(new Option(names[m-1]+' '+y,value));}}}
+function updateCurrentDateTime(){const el=document.getElementById('currentDateTime');if(!el)return;const now=new Date();const date=new Intl.DateTimeFormat('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Jakarta'}).format(now);const time=new Intl.DateTimeFormat('id-ID',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,timeZone:'Asia/Jakarta'}).format(now);el.textContent=date+' • '+time+' WIB';}
+updateCurrentDateTime();setInterval(updateCurrentDateTime,1000);
+function setupSoPeriods(){const now=jakartaYearMonth(),cy=Number(now.year),cm=Number(now.month);soPeriod.innerHTML='<option value="" selected disabled>— Pilih bulan laporan SO —</option>';const names=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];for(let y=cy;y>=2022;y--){const end=y===cy?cm:12;for(let m=end;m>=1;m--){const value=String(y)+'-'+String(m).padStart(2,'0');soPeriod.add(new Option(names[m-1]+' '+y,value));}}}
 setupSoPeriods();
 category.addEventListener('change',()=>{const isSO=category.value==='SO Bulanan';soPeriodField.hidden=!isSO;soPeriod.required=isSO;if(!isSO)soPeriod.value='';});
 // Heartbeat monitoring berjalan di latar belakang tanpa indikator koneksi di halaman.
