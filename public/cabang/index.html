@@ -96,8 +96,10 @@ main.show-sorter{min-height:calc(100vh - 36px)}
 </section>
 <form id="uploadForm">
 <div class="field"><label for="b"><span class="ico">▣</span><span>Cabang<small>Pilih cabang tempat Anda bekerja</small></span></label><select id="b" name="branch" required><option value="">Memuat daftar cabang...</option></select></div>
-<div class="field"><label for="category"><span class="ico">▱</span><span>Kategori laporan<small>Pilih jenis laporan yang akan dikirim</small></span></label><select id="category" required>
-<option value="File SO" selected>File SO (Stok Opname)</option>
+<div class="field"><label for="category"><span class="ico">▱</span><span>Kategori laporan<small>Pilih jenis laporan yang akan dikirim</small></span></label><select id="category" name="reportCategory" required>
+<option value="" selected disabled>— Pilih kategori terlebih dahulu —</option>
+<option value="File SO">SO Tepat Waktu</option>
+<option value="SO Susulan">SO Susulan</option>
 <option value="Bukan SO">Bukan SO</option>
 </select></div>
 <div class="field"><label for="t"><span class="ico">▤</span><span>Keterangan laporan (opsional)<small>Tambahkan keterangan agar mudah dikenali</small></span></label><input id="t" name="reportType" placeholder="Contoh: SO alat tulis bulan ini"></div>
@@ -105,7 +107,7 @@ main.show-sorter{min-height:calc(100vh - 36px)}
 <button id="sendBtn" type="submit">➤ &nbsp; Kirim Berkas ke Pusat　›</button>
 </form>
 <p id="msg" role="status" aria-live="polite">Siap mengirim berkas.</p>
-<section class="card" id="specialUploadCard" style="margin:22px 24px;padding:20px;border:1px solid #dbe7f5;border-radius:18px;background:#f8fbff"><h2>📎 Upload Berkas Susulan / Khusus</h2><p class="sub">Upload tambahan untuk periode tertentu. Tidak mengubah Status SO otomatis.</p><form id="specialUploadForm"><div class="field"><label for="specialYear">Tahun</label><input id="specialYear" type="number" min="2020" max="2100" required></div><div class="field"><label for="specialMonth">Bulan</label><select id="specialMonth" required><option value="01">Januari</option><option value="02">Februari</option><option value="03">Maret</option><option value="04">April</option><option value="05">Mei</option><option value="06">Juni</option><option value="07">Juli</option><option value="08">Agustus</option><option value="09">September</option><option value="10">Oktober</option><option value="11">November</option><option value="12">Desember</option></select></div><div class="field"><label for="specialFile">Pilih berkas</label><input id="specialFile" type="file" required></div><div class="field"><label for="specialNote">Keterangan (opsional)</label><input id="specialNote" maxlength="180" placeholder="Contoh: laporan susulan"></div><button id="specialSendBtn" type="submit">Kirim Berkas Susulan</button><p id="specialUploadMsg" role="status" aria-live="polite">Siap mengirim berkas susulan.</p></form></section>
+
 <section class="daily-card" aria-live="polite" aria-label="Semangat hari ini">
  <div class="daily-top"><span>☀️</span><span>Motivasi Nafkah • Humor • Berkah</span></div>
  <div class="daily-content"><h2 id="dailyTitle">Semangat Hari Ini</h2><p id="dailyMessage">Langkah kecil yang konsisten akan membawa hasil besar.</p></div>
@@ -268,7 +270,7 @@ async function loadBranches(){try{
  }catch(e){branchSelect.innerHTML='<option value="">Daftar cabang gagal dimuat</option>';periodLabel.className='status err';periodLabel.textContent='Gagal memuat daftar cabang. Periksa koneksi lalu muat ulang halaman.';message.textContent='Gagal memuat daftar cabang. Periksa koneksi lalu muat ulang halaman.'}}
 document.getElementById('checkStatus').addEventListener('click',checkSO);
 form.addEventListener('submit',async event=>{event.preventDefault();const files=document.getElementById('f').files;
-if(!files.length){message.textContent='Pilih file terlebih dahulu.';return}if(!branchSelect.value){message.textContent='Pilih cabang terlebih dahulu.';return}
+if(!category.value){message.textContent='Pilih salah satu kategori laporan terlebih dahulu.';category.focus();return}if(!files.length){message.textContent='Pilih file terlebih dahulu.';return}if(!branchSelect.value){message.textContent='Pilih cabang terlebih dahulu.';return}
 sendBtn.disabled=true;let berhasil=0,gagal=0;const hasil=[];
 try{for(let i=0;i<files.length;i++){const data=new FormData();data.append('branch',branchSelect.value);
 const detail=document.getElementById('t').value.trim();data.append('reportType',category.value);
@@ -287,7 +289,7 @@ message.textContent='PROSES BERJALAN\nBerhasil & terverifikasi: '+berhasil+' | G
 message.textContent=(gagal===0?'SEMUA FILE BERHASIL & TERVERIFIKASI.':'PROSES SELESAI — ADA FILE GAGAL.')+'\nBerhasil & terverifikasi: '+berhasil+'\nGagal/tidak utuh: '+gagal+'\n\n'+hasil.join('\n\n');
 if(gagal===0){const sentBranch=branchSelect.value;form.reset();branchSelect.value=sentBranch;await checkSO()}
 }finally{sendBtn.disabled=false}});
-const spNow=new Date();document.getElementById('specialYear').value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric'}).format(spNow);document.getElementById('specialMonth').value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',month:'2-digit'}).format(spNow);document.getElementById('specialUploadForm').addEventListener('submit',async ev=>{ev.preventDefault();const btn=document.getElementById('specialSendBtn'),msg=document.getElementById('specialUploadMsg'),file=document.getElementById('specialFile').files[0];if(!branchSelect.value||!file){msg.textContent='Pilih cabang pada formulir utama dan pilih file.';return}const data=new FormData();data.append('branch',branchSelect.value);data.append('year',document.getElementById('specialYear').value);data.append('month',document.getElementById('specialMonth').value);data.append('note',document.getElementById('specialNote').value);data.append('file',file);btn.disabled=true;msg.textContent='Mengirim dan memverifikasi…';try{const r=await fetch('/api/special-upload',{method:'POST',body:data}),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok||!d.verified)throw Error(d.error||'Upload gagal');msg.textContent='Berhasil tersimpan untuk '+d.period+'. Status SO tidak berubah.';document.getElementById('specialFile').value='';}catch(e){msg.textContent='Gagal: '+e.message}finally{btn.disabled=false}});
+
 loadBranches();
 sendMonitorHeartbeat();
 branchSelect.addEventListener('change',sendMonitorHeartbeat);
