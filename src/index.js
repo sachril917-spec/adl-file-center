@@ -454,7 +454,7 @@ if(p==="/api/daily-motivation"&&req.method==="GET"){
    const year=url.searchParams.get("year")||"",month=url.searchParams.get("month")||"";
    if(!/^\d{4}$/.test(year)||!/^(0[1-9]|1[0-2])$/.test(month))return J({ok:false,error:"Bulan dan tahun tidak valid."},400);
    const prefix=`${year}/${month}/`;
-   const files=(await list(e)).filter(f=>f.key.startsWith(prefix));
+   const files=(await list(e)).filter(f=>String(f.key||"").startsWith(prefix));
    if(!files.length)return J({ok:false,error:"Tidak ada berkas pada bulan yang dipilih."},404);
    if(files.length>120)return J({ok:false,error:"Jumlah berkas bulan ini melebihi 120 file. Silakan unduh per cabang."},413);
    const total=files.reduce((n,f)=>n+(Number(f.size)||0),0);
@@ -464,13 +464,14 @@ if(p==="/api/daily-motivation"&&req.method==="GET"){
      const r=await s(e,f.key,"GET");
      if(!r.ok){let detail="";try{detail=(await r.text()).slice(0,300)}catch{}return J({ok:false,error:`Gagal mengambil ${f.name||f.key} (Backblaze HTTP ${r.status}). ${detail}`},502);}
      const bytes=new Uint8Array(await r.arrayBuffer());
-     if(!bytes.length|| (f.size&&bytes.length!==f.size))return J({ok:false,error:`Ukuran berkas tidak cocok: ${f.name||f.key}. Arsip dibatalkan; file asli tidak diubah.`},502);
+     if(!bytes.length||(f.size&&bytes.length!==Number(f.size)))return J({ok:false,error:`Ukuran berkas tidak cocok: ${f.name||f.key}. Arsip dibatalkan; file asli tidak diubah.`},502);
      archive[f.key.slice(prefix.length)]=bytes;
    }
    const zipped=zipSync(archive,{level:0});
    const filename=`ADL_SO_${year}-${month}.zip`;
    return new Response(zipped,{status:200,headers:{...H,"Content-Type":"application/zip","Content-Disposition":`attachment; filename="${filename}"`,"Content-Length":String(zipped.byteLength),"Cache-Control":"no-store"}});
  }
+
  if(p==="/api/inbox"){if(!await adminSessionValid(req,e))return J({ok:false,error:"Admin belum login."},401);let f=await list(e);f.sort((a,b)=>String(b.modified).localeCompare(String(a.modified)));return J({ok:true,files:f});}
  if(p==="/api/download"){
    const k=url.searchParams.get("key");
