@@ -30,6 +30,8 @@ button{display:block;width:100%;margin-top:18px;padding:16px;border:0;border-rad
 .menu-area-title{display:flex;align-items:center;gap:9px;margin:0 0 13px;color:#617590;font-size:11px;font-weight:900;letter-spacing:1.15px}
 .menu-area-title:before{content:"";width:4px;height:17px;border-radius:8px;background:#1769f5}
 .main-menus{display:grid;grid-template-columns:1fr;gap:10px}
+.sound-toggle{width:auto;display:inline-flex;align-items:center;justify-content:center;margin:0 0 13px;padding:9px 13px;border:1px solid #cbdcf2;border-radius:12px;background:#fff;color:#244c7d;font-size:12px;font-weight:800;box-shadow:0 3px 9px #163f7808}
+.sound-toggle[aria-pressed="true"]{background:#e8f8ee;border-color:#b8e5c7;color:#176b3c}
 .main-menu{width:100%;text-align:left;font-family:inherit;cursor:pointer;display:flex;align-items:center;gap:13px;min-height:70px;padding:13px 14px;border:1px solid #e0e9f5;border-radius:16px;background:#fff;color:#123a79;text-decoration:none;box-shadow:0 3px 10px #163f7808;transition:transform .15s,border-color .15s,box-shadow .15s}
 .main-menu:active{transform:scale(.99)}
 .main-menu.primary{background:linear-gradient(112deg,#0a2b5b,#1769d5);color:#fff;border-color:#1769d5;box-shadow:0 7px 16px #1769d526}
@@ -73,8 +75,10 @@ body.view-open .home-dashboard{display:none}
 body.view-open .menu-area{display:none}
 .view-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px;padding:0 2px}
 .view-heading span{font-size:11px;font-weight:900;letter-spacing:1.2px;color:#8292a9}
-.view-home{width:auto;margin:0;padding:11px 15px;border:1px solid #d9e5f4;border-radius:13px;background:#fff;color:#16477f;box-shadow:0 4px 12px #173b690c;font-size:13px;font-weight:800}
-.view-home:active{background:#edf5ff}
+.view-home{width:auto;min-width:168px;margin:0;padding:13px 18px;border:1px solid #0d4eaa;border-radius:14px;background:linear-gradient(110deg,#0b3474,#1769d5);color:#fff;box-shadow:0 7px 17px #1256a638;font-size:14px;font-weight:850;letter-spacing:.1px;text-align:center}
+.view-home:focus-visible{outline:3px solid #f6bd35;outline-offset:3px}
+.view-home:active{background:linear-gradient(110deg,#08295d,#1055b5);transform:translateY(1px)}
+.sorter-back.view-home{min-width:220px;padding:14px 18px;background:linear-gradient(110deg,#0b3474,#1769d5);color:#fff;border:1px solid #0d4eaa;box-shadow:0 7px 17px #1256a638}
 .main-menu{appearance:none;-webkit-appearance:none}
 .sorter-view-head{display:flex;flex-direction:column;gap:12px}
 .sorter-frame{width:100%;border:1px solid #dce7f5;border-radius:16px;background:#fff;min-height:70vh}
@@ -89,6 +93,7 @@ body.view-open .menu-area{display:none}
 <div id="currentDateTime" role="timer" aria-live="off" style="margin:-10px 24px 18px;padding:10px 13px;border:1px solid #d9e7fb;border-radius:13px;background:#f4f8ff;color:#24456f;font-size:13px;font-weight:700;text-align:center">Memuat tanggal dan jam...</div>
 <section class="menu-area" aria-label="Pilihan fitur aplikasi">
  <div class="menu-area-title">MENU UTAMA ADL CABANG</div>
+ <button id="buttonSoundToggle" class="sound-toggle" type="button" aria-pressed="false">🔇 Suara tombol: Mati</button>
  <nav class="main-menus" aria-label="Menu utama aplikasi">
   <button class="main-menu primary" type="button" data-open-view="uploadView"><span class="menu-icon">↥</span><span><strong>KIRIM BERKAS KE PUSAT</strong><small>Upload laporan SO bulanan dan berkas operasional cabang</small></span><span class="menu-arrow">›</span></button>
   <button class="main-menu" type="button" data-open-view="progressView"><span class="menu-icon">📊</span><span><strong>KONTROL PROGRES SO MINGGUAN</strong><small>Input hasil SO minggu 2, 3, dan 4 serta pantau persentase penyelesaian</small></span><span class="menu-arrow">›</span></button>
@@ -156,10 +161,20 @@ body.view-open .menu-area{display:none}
 <script>
 const sorterFrame=document.getElementById('sorterFrame');
 const appViews=['uploadView','progressView','sorterView'];
-function showHome(){document.body.classList.remove('view-open');appViews.forEach(id=>{const el=document.getElementById(id);if(el)el.classList.remove('active')});document.getElementById('homeDashboard').style.display='block';window.scrollTo({top:0,behavior:'smooth'});}
-function openAppView(id){appViews.forEach(viewId=>{const el=document.getElementById(viewId);if(el)el.classList.toggle('active',viewId===id)});document.body.classList.add('view-open');document.getElementById('homeDashboard').style.display='none';if(id==='sorterView'&&!sorterFrame.getAttribute('src'))sorterFrame.setAttribute('src','https://sobulananexcelsortir.netlify.app');window.scrollTo({top:0,behavior:'smooth'});}
+let activeAppView='';
+function showHome(fromHardwareBack=false){activeAppView='';document.body.classList.remove('view-open');appViews.forEach(id=>{const el=document.getElementById(id);if(el)el.classList.remove('active')});document.getElementById('homeDashboard').style.display='block';if(!fromHardwareBack&&history.state&&history.state.adlCabangView){history.replaceState(null,'',location.href)}window.scrollTo({top:0,behavior:'smooth'});}
+function openAppView(id){if(!appViews.includes(id))return;activeAppView=id;history.pushState({adlCabangView:id},'',location.href);appViews.forEach(viewId=>{const el=document.getElementById(viewId);if(el)el.classList.toggle('active',viewId===id)});document.body.classList.add('view-open');document.getElementById('homeDashboard').style.display='none';if(id==='sorterView'&&!sorterFrame.getAttribute('src'))sorterFrame.setAttribute('src','https://sobulananexcelsortir.netlify.app');window.scrollTo({top:0,behavior:'smooth'});}
 document.querySelectorAll('[data-open-view]').forEach(btn=>btn.addEventListener('click',()=>openAppView(btn.dataset.openView)));
-document.querySelectorAll('.view-home').forEach(btn=>btn.addEventListener('click',showHome));
+document.querySelectorAll('.view-home').forEach(btn=>btn.addEventListener('click',()=>{if(activeAppView&&history.state&&history.state.adlCabangView)history.back();else showHome();}));
+// Tombol Back Android/WebView: dari halaman fitur kembali ke Menu Utama, bukan keluar aplikasi.
+window.addEventListener('popstate',()=>{if(activeAppView)showHome(true);});
+// Suara klik opsional; default mati agar tidak mengganggu. Preferensi disimpan di perangkat.
+const soundToggle=document.getElementById('buttonSoundToggle');
+let buttonSoundOn=false;try{buttonSoundOn=localStorage.getItem('adlCabangButtonSound')==='on';}catch(e){}
+function paintSoundToggle(){if(!soundToggle)return;soundToggle.textContent=buttonSoundOn?'🔊 Suara tombol: Aktif':'🔇 Suara tombol: Mati';soundToggle.setAttribute('aria-pressed',String(buttonSoundOn));}
+function playButtonSound(){if(!buttonSoundOn)return;try{const AudioCtx=window.AudioContext||window.webkitAudioContext;if(!AudioCtx)return;const ctx=new AudioCtx();const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.setValueAtTime(720,ctx.currentTime);osc.frequency.exponentialRampToValueAtTime(520,ctx.currentTime+.055);gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.055,ctx.currentTime+.008);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.075);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.08);osc.onended=()=>ctx.close();}catch(e){}}
+if(soundToggle){paintSoundToggle();soundToggle.addEventListener('click',()=>{buttonSoundOn=!buttonSoundOn;try{localStorage.setItem('adlCabangButtonSound',buttonSoundOn?'on':'off');}catch(e){}paintSoundToggle();if(buttonSoundOn)playButtonSound();});}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b!==soundToggle&&!b.disabled)playButtonSound();},true);
 const dailyItems = [
   {title:"Allah Mengetahui Cara Kita Bekerja",message:"Allah berfirman dalam QS. At-Taubah: 105 agar kita bekerja, karena Allah, Rasul-Nya, dan orang-orang beriman akan melihat pekerjaan kita. Renungkan: tetaplah jujur saat menghitung uang, memeriksa stok, dan melayani pelanggan, sekalipun tidak ada yang mengawasi. Pekerjaan yang terlihat kecil pun diketahui Allah. Sumber: QS. At-Taubah: 105."},
   {title:"Amanah Tidak Boleh Ditukar dengan Untung",message:"Dalam QS. An-Nisa: 58, Allah memerintahkan agar amanah disampaikan kepada yang berhak. Barang toko bukan milik kita untuk diperlakukan sesuka hati. Uang harus dicatat dengan benar, barang dijaga, dan tanggung jawab ditunaikan. Jangan sampai keuntungan sesaat membuat kepercayaan hilang. Sumber: QS. An-Nisa: 58."},
@@ -395,4 +410,4 @@ btn.addEventListener('click',async()=>{
 });
 })();
 </script>
-\n</body></html>
+</body></html>
