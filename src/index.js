@@ -1,4 +1,5 @@
 import { AwsClient } from "aws4fetch";
+import { zipSync } from "fflate";
 const DEFAULT_BRANCHES=["ADL Talang","ADL Karanganyar","ADL Brebes","ADL Tanglog","ADL Bumiayu","ADL Gumayun","Rizky Pustaka","ADL Kaligelang","ADL Kaliwungu","ADL Weleri","ADL Kedungwuni","ADL Bobotsari","ADL Ketanggungan","ADL Debong","ADL Mejasem","ADL Ajibarang","ADL Bandar","ADL Buaran"];
 const BRANCH_CONFIG="__config/branches.json";
 const H={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Methods":"GET,POST,OPTIONS","Access-Control-Allow-Headers":"Content-Type, X-Monitor-Token"};
@@ -120,50 +121,31 @@ async function upload(req,e){
     message:"Upload berhasil dan file sudah diverifikasi utuh."
   });
 }
-// Cache Cloudflare Cache API: tidak memerlukan kartu, R2, KV, atau binding baru.
-// Cache bersifat sementara dan per lokasi Cloudflare (bukan backup permanen).
-// Map lokal dipertahankan sebagai fallback cepat untuk isolate yang sama.
+// Cache isolate-local: tidak membutuhkan kartu, R2, KV, atau binding baru.
+// Bersifat sementara per Worker isolate; Backblaze tetap menjadi sumber data utama.
 const ADL_EDGE_CACHE = new Map();
 function cacheKey(e,kind,key=""){
   return `${String(e.B2_BUCKET||"")}|${kind}|${String(key)}`;
 }
-async function cacheRequest(e,kind,key=""){
-  const raw=cacheKey(e,kind,key);
-  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw));
-  const hex=Array.from(new Uint8Array(digest)).map(v=>v.toString(16).padStart(2,"0")).join("");
-  const origin=(e.PUBLIC_ORIGIN||e.WORKER_ORIGIN||"https://adl-file-center-cache.invalid").replace(/\/$/,"");
-  return new Request(`${origin}/__adl_edge_cache__/${hex}`,{method:"GET"});
-}
 async function cacheGet(e,kind,key=""){
   try{
     const id=cacheKey(e,kind,key), item=ADL_EDGE_CACHE.get(id);
-    if(item&&item.expires>Date.now())return new Response(item.body.slice(0),{status:item.status,headers:item.headers});
-    if(item)ADL_EDGE_CACHE.delete(id);
-    if(typeof caches!=="undefined"&&caches.default){
-      const hit=await caches.default.match(await cacheRequest(e,kind,key));
-      if(hit)return hit;
-    }
-  }catch{}
-  return null;
+    if(!item)return null;
+    if(item.expires<=Date.now()){ADL_EDGE_CACHE.delete(id);return null;}
+    return new Response(item.body.slice(0),{status:item.status,headers:item.headers});
+  }catch{return null;}
 }
 async function cachePut(e,kind,key,response,seconds){
   try{
     const body=await response.clone().arrayBuffer();
     const id=cacheKey(e,kind,key);
     ADL_EDGE_CACHE.set(id,{body,status:response.status,headers:[...response.headers.entries()],expires:Date.now()+seconds*1000});
+    // Batasi memori isolate; hapus entri tertua jika terlalu banyak.
     while(ADL_EDGE_CACHE.size>100){ADL_EDGE_CACHE.delete(ADL_EDGE_CACHE.keys().next().value);}
-    if(typeof caches!=="undefined"&&caches.default){
-      const headers=new Headers(response.headers);
-      headers.set("Cache-Control",`public, max-age=${Math.max(1,Math.floor(seconds))}`);
-      await caches.default.put(await cacheRequest(e,kind,key),new Response(body.slice(0),{status:response.status,headers}));
-    }
   }catch{}
 }
 async function cacheDelete(e,kind,key=""){
-  try{
-    ADL_EDGE_CACHE.delete(cacheKey(e,kind,key));
-    if(typeof caches!=="undefined"&&caches.default)await caches.default.delete(await cacheRequest(e,kind,key));
-  }catch{}
+  try{ADL_EDGE_CACHE.delete(cacheKey(e,kind,key));}catch{}
 }
 async function list(e){
   const cached=await cacheGet(e,"listing");
@@ -466,6 +448,29 @@ if(p==="/api/daily-motivation"&&req.method==="GET"){
   return J({ok:true,record,message:"SO Final berhasil disimpan."});
  }
 
+
+ if(p==="/api/admin/month-archive"&&req.method==="GET"){
+   if(!await adminSessionValid(req,e))return J({ok:false,error:"Admin belum login."},401);
+   const year=url.searchParams.get("year")||"",month=url.searchParams.get("month")||"";
+   if(!/^\d{4}$/.test(year)||!/^(0[1-9]|1[0-2])$/.test(month))return J({ok:false,error:"Bulan dan tahun tidak valid."},400);
+   const prefix=`${year}/${month}/`;
+   const files=(await list(e)).filter(f=>f.key.startsWith(prefix));
+   if(!files.length)return J({ok:false,error:"Tidak ada berkas pada bulan yang dipilih."},404);
+   if(files.length>120)return J({ok:false,error:"Jumlah berkas bulan ini melebihi 120 file. Silakan unduh per cabang."},413);
+   const total=files.reduce((n,f)=>n+(Number(f.size)||0),0);
+   if(total>100*1024*1024)return J({ok:false,error:"Total ukuran bulan ini melebihi 100 MB. Silakan unduh per cabang."},413);
+   const archive={};
+   for(const f of files){
+     const r=await s(e,f.key,"GET");
+     if(!r.ok){let detail="";try{detail=(await r.text()).slice(0,300)}catch{}return J({ok:false,error:`Gagal mengambil ${f.name||f.key} (Backblaze HTTP ${r.status}). ${detail}`},502);}
+     const bytes=new Uint8Array(await r.arrayBuffer());
+     if(!bytes.length|| (f.size&&bytes.length!==f.size))return J({ok:false,error:`Ukuran berkas tidak cocok: ${f.name||f.key}. Arsip dibatalkan; file asli tidak diubah.`},502);
+     archive[f.key.slice(prefix.length)]=bytes;
+   }
+   const zipped=zipSync(archive,{level:0});
+   const filename=`ADL_SO_${year}-${month}.zip`;
+   return new Response(zipped,{status:200,headers:{...H,"Content-Type":"application/zip","Content-Disposition":`attachment; filename="${filename}"`,"Content-Length":String(zipped.byteLength),"Cache-Control":"no-store"}});
+ }
  if(p==="/api/inbox"){if(!await adminSessionValid(req,e))return J({ok:false,error:"Admin belum login."},401);let f=await list(e);f.sort((a,b)=>String(b.modified).localeCompare(String(a.modified)));return J({ok:true,files:f});}
  if(p==="/api/download"){
    const k=url.searchParams.get("key");
