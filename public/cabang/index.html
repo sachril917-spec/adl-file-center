@@ -408,17 +408,20 @@ function headerIndex(rows,required){return rows.findIndex(r=>required.every(h=>r
 function col(row,name){return row.findIndex(c=>String(c).trim().toLowerCase()===name.toLowerCase());}
 let latestLolosWorkbook=null,latestLolosMeta=null;
 function numStock(v){const n=Number(String(v??'0').replace(/,/g,'').trim());return Number.isFinite(n)?n:0;}
-function buildLolosWorkbook(unRows,headerRowIndex,branch,week,fileName){
+function getPendingRecords(unRows,headerRowIndex){
  const head=unRows[headerRowIndex]||[];
  const iCode=col(head,'Kode Barang'),iName=col(head,'Nama Barang'),iAdl=col(head,'Stok ADL'),iCv=col(head,'Stok CV');
  if([iCode,iName,iAdl,iCv].some(x=>x<0))throw Error('Kolom Kode Barang, Nama Barang, Stok ADL, atau Stok CV tidak ditemukan pada sheet belum_opnam.');
- const records=[];
+ const byCode=new Map();
  for(const r of unRows.slice(headerRowIndex+1)){
-  const k=code(r[iCode]);if(!k)continue;
+  const k=code(r[iCode]);if(!k||byCode.has(k))continue;
   const adl=numStock(r[iAdl]),cv=numStock(r[iCv]);
   if(adl===0&&cv===0)continue;
-  records.push([k,String(r[iName]??''),adl,cv]);
+  byCode.set(k,[k,String(r[iName]??''),adl,cv]);
  }
+ return [...byCode.values()];
+}
+function buildLolosWorkbook(records,branch,week,fileName){
  const monthYear=new Intl.DateTimeFormat('id-ID',{month:'long',year:'numeric',timeZone:'Asia/Jakarta'}).format(new Date());
  const aoa=[
   ['ADL STATIONERY — DAFTAR BARANG LOLOS SO (SHEET BELUM_OPNAM)'],
@@ -461,7 +464,7 @@ btn.addEventListener('click',async()=>{
  const cvSet=new Set(cv.slice(ci+1).map(r=>code(r[cvCode])).filter(Boolean)),adlSet=new Set(adl.slice(ai+1).map(r=>code(r[adlCode])).filter(Boolean));
  if(!cvSet.size||!adlSet.size)throw Error('Sheet hasil_cv atau hasil_adl tidak memiliki kode barang.');
  if(cvSet.size!==adlSet.size||[...cvSet].some(x=>!adlSet.has(x)))throw Error('Daftar kode barang hasil_cv dan hasil_adl tidak sama. Periksa file sebelum dikirim.');
- let belum=new Set();for(const r of un.slice(ui+1)){const k=code(r[uCode]),a=Number(String(r[uAdl]??'0').replace(/,/g,''))||0,v=Number(String(r[uCv]??'0').replace(/,/g,''))||0;if(k&&(a>0||v>0))belum.add(k);}
+ const pendingRecords=getPendingRecords(un,ui);const belum=new Set(pendingRecords.map(r=>r[0]));
  const overlap=[...belum].filter(x=>cvSet.has(x)).length;if(overlap)throw Error('Ada '+overlap+' kode barang yang tercatat sudah di-SO sekaligus belum_opnam. Upload dibatalkan untuk mencegah hitung ganda.');
  const done=cvSet.size,total=done+belum.size,pct=total?Number((done/total*100).toFixed(2)):0;
  const branch=$('progressBranch').value;if(!branch)throw Error('Pilih cabang yang melakukan opname terlebih dahulu.');
@@ -469,12 +472,12 @@ btn.addEventListener('click',async()=>{
  const payload={branch,week,done,pending:belum.size,total,percent:pct,fileName:file.name,cvCount:cvSet.size,adlCount:adlSet.size,unopnameCount:belum.size,uploadedAt:new Date().toISOString()};
  const res=await fetch('/api/so-progress',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'}),data=await res.json();
  if(!res.ok||!data.ok)throw Error(data.error||'Gagal menyimpan progres.');
- latestLolosWorkbook=buildLolosWorkbook(un,ui,branch,week,file.name);
+ latestLolosWorkbook=buildLolosWorkbook(pendingRecords,branch,week,file.name);
  latestLolosMeta={branch,week};
  $('progressDownloadPanel').hidden=false;
  const rr=XLSX.utils.decode_range(latestLolosWorkbook.Sheets['Barang Lolos SO']['!ref']);
- $('progressDownloadInfo').textContent='Siap diunduh: '+Math.max(0,rr.e.r-6).toLocaleString('id-ID')+' barang.';
- msg.innerHTML='<b style="color:#15803d">Berhasil dikirim!</b><br>Progres: '+pct+'% · Sudah SO: '+done+' · Belum SO: '+belum.size+'<br>Minggu '+week+'. Upload ulang minggu yang sama akan memperbarui laporan.';
+ $('progressDownloadInfo').textContent='Siap diunduh: '+pendingRecords.length.toLocaleString('id-ID')+' barang. Jumlah ini sama dengan hitungan Belum SO Sheet 4.';
+ msg.innerHTML='<b style="color:#15803d">Berhasil dikirim!</b><br>Progres: '+pct+'%<br>Sudah SO unik: '+done+' barang (Sheet 1 CV: '+cvSet.size+' · Sheet 2 ADL: '+adlSet.size+')<br>Belum SO: '+belum.size+' barang (Sheet 4, stok ADL atau CV bukan 0)<br>Minggu '+week+'. Upload ulang minggu yang sama akan memperbarui laporan.';
  }catch(e){msg.textContent='Gagal: '+e.message;}finally{btn.disabled=false;}
 });
 })();
