@@ -121,6 +121,12 @@ body.view-open .menu-area{display:none}
  <input id="progressFile" type="file" accept=".xlsx,.xls" style="width:100%">
  <button id="progressUpload" type="button" style="margin-top:12px;width:100%;padding:13px;border:0;border-radius:11px;background:#1769d5;color:white;font-weight:800">⬆ Analisis & Kirim Progres</button>
  <div id="progressMsg" role="status" style="margin-top:12px;font-size:13px"></div>
+ <div id="progressDownloadPanel" hidden style="margin-top:14px;padding:14px;border:1px solid #cfe1f7;border-radius:14px;background:#f3f8ff">
+  <strong style="display:block;color:#12315c;margin-bottom:6px">📥 File Barang Lolos SO — Ada Stok</strong>
+  <p style="font-size:12px;line-height:1.6;color:#526782;margin:0 0 10px">Berisi barang yang sudah masuk hasil SO dan memiliki stok fisik CV atau ADL tidak sama dengan 0, termasuk stok minus. Barang dengan stok fisik CV = 0 dan ADL = 0 tidak dimasukkan. File disusun untuk dicetak pada kertas A4.</p>
+  <button id="progressDownload" type="button" style="width:100%;padding:13px;border:0;border-radius:11px;background:#123f78;color:white;font-weight:800">⬇ Unduh Excel Barang Lolos SO</button>
+  <div id="progressDownloadInfo" style="font-size:12px;color:#526782;margin-top:7px"></div>
+ </div>
 </section></section>
 <section class="app-view" id="uploadView" aria-label="Kirim Berkas ke Pusat"><div class="view-heading"><button class="view-home" type="button">← Menu Utama</button><span>MENU 01</span></div>
 <section id="uploadSection" class="form-heading">
@@ -400,12 +406,57 @@ function code(v){return String(v??'').trim().replace(/\.0$/,'');}
 function findSheet(wb,n){const name=wb.SheetNames.find(x=>x.trim().toLowerCase()===n);if(!name)throw Error('Sheet "'+n+'" tidak ditemukan.');return XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:'',raw:false});}
 function headerIndex(rows,required){return rows.findIndex(r=>required.every(h=>r.some(c=>String(c).trim().toLowerCase()===h.toLowerCase())));}
 function col(row,name){return row.findIndex(c=>String(c).trim().toLowerCase()===name.toLowerCase());}
+let latestLolosWorkbook=null,latestLolosMeta=null;
+function numStock(v){const n=Number(String(v??'0').replace(/,/g,'').trim());return Number.isFinite(n)?n:0;}
+function buildLolosWorkbook(cvRows,adlRows,branch,week,fileName){
+ const cHead=cvRows[0]||[],aHead=adlRows[0]||[];
+ const cCode=col(cHead,'Kode Barang'),cName=col(cHead,'Nama Barang'),cSys=col(cHead,'Stok Sistem CV'),cFis=col(cHead,'Stok Fisik CV');
+ const aCode=col(aHead,'Kode Barang'),aSys=col(aHead,'Stok Sistem ADL'),aFis=col(aHead,'Stok Fisik ADL');
+ if([cCode,cName,cSys,cFis,aCode,aSys,aFis].some(x=>x<0))throw Error('Kolom stok pada sheet hasil_cv/hasil_adl tidak lengkap.');
+ const adlMap=new Map();
+ for(const r of adlRows.slice(1)){const k=code(r[aCode]);if(k)adlMap.set(k,r);}
+ const records=[];
+ for(const r of cvRows.slice(1)){
+  const k=code(r[cCode]);if(!k)continue;
+  const ar=adlMap.get(k);if(!ar)throw Error('Kode barang '+k+' tidak ditemukan pada hasil_adl.');
+  const cv=numStock(r[cFis]),adl=numStock(ar[aFis]);
+  if(cv===0&&adl===0)continue;
+  records.push([k,String(r[cName]??''),numStock(r[cSys]),cv,numStock(ar[aSys]),adl,cv!==0&&adl!==0?'CV & ADL':cv!==0?'CV saja':'ADL saja']);
+ }
+ records.sort((a,b)=>String(a[1]).localeCompare(String(b[1]),'id'));
+ const monthYear=new Intl.DateTimeFormat('id-ID',{month:'long',year:'numeric',timeZone:'Asia/Jakarta'}).format(new Date());
+ const aoa=[
+  ['ADL STATIONERY — DAFTAR BARANG LOLOS SO (ADA STOK)'],
+  ['Cabang: '+branch,'Periode: '+monthYear,'Minggu opname: '+week],
+  ['Sumber file: '+fileName],
+  ['Kriteria: stok fisik CV atau ADL tidak sama dengan 0 (positif maupun negatif). Jika keduanya 0, barang tidak ditampilkan.'],
+  ['Jumlah barang: '+records.length],
+  [],
+  ['Kode Barang','Nama Barang','Stok Sistem CV','Stok Fisik CV','Stok Sistem ADL','Stok Fisik ADL','Keterangan Stok'],
+  ...records
+ ];
+ const ws=XLSX.utils.aoa_to_sheet(aoa);
+ ws['!cols']=[{wch:16},{wch:38},{wch:16},{wch:15},{wch:17},{wch:16},{wch:18}];
+ ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:6}},{s:{r:3,c:0},e:{r:3,c:6}}];
+ ws['!autofilter']={ref:'A7:G'+Math.max(7,aoa.length)};
+ ws['!freeze']={xSplit:0,ySplit:7,topLeftCell:'A8',activePane:'bottomLeft',state:'frozen'};
+ ws['!pageSetup']={paperSize:9,orientation:'landscape',fitToWidth:1,fitToHeight:0,scale:0};
+ ws['!pageMargins']={left:0.25,right:0.25,top:0.5,bottom:0.5,header:0.2,footer:0.2};
+ ws['!printOptions']={horizontalCentered:true};
+ ws['!printArea']='A1:G'+aoa.length;
+ const out=XLSX.utils.book_new();XLSX.utils.book_append_sheet(out,ws,'Barang Lolos SO');return out;
+}
 async function loadProgressBranches(){const sel=$('progressBranch');try{const r=await fetch('/api/branches',{cache:'no-store'}),d=await r.json();if(!r.ok||!Array.isArray(d.branches))throw Error('Daftar cabang tidak tersedia.');sel.innerHTML='<option value="">Pilih cabang...</option>'+d.branches.map(b=>'<option value="'+String(b).replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]))+'">'+String(b).replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]))+'</option>').join('');}catch(e){sel.innerHTML='<option value="">Gagal memuat cabang</option>';$('progressMsg').textContent=e.message;}}
 loadProgressBranches();
+$('progressDownload').addEventListener('click',()=>{
+ if(!latestLolosWorkbook||!latestLolosMeta)return;
+ const safeName=latestLolosMeta.branch.replace(/[^a-z0-9_-]+/gi,'_');
+ XLSX.writeFile(latestLolosWorkbook,'ADL_Barang_Lolos_SO_Ada_Stok_'+safeName+'_Minggu_'+latestLolosMeta.week+'.xlsx',{compression:true});
+});
 btn.addEventListener('click',async()=>{
  const msg=$('progressMsg'),file=$('progressFile').files[0],week=Number($('progressWeek').value);
  if(!file){msg.textContent='Pilih file Excel terlebih dahulu.';return;}
- btn.disabled=true;msg.textContent='Membaca dan memeriksa Excel...';
+ btn.disabled=true;latestLolosWorkbook=null;latestLolosMeta=null;$('progressDownloadPanel').hidden=true;msg.textContent='Membaca dan memeriksa Excel...';
  try{
  await loadXlsx();const wb=XLSX.read(await file.arrayBuffer(),{type:'array',raw:false});
  const cv=findSheet(wb,'hasil_cv'),adl=findSheet(wb,'hasil_adl'),un=findSheet(wb,'belum_opnam');
@@ -423,6 +474,11 @@ btn.addEventListener('click',async()=>{
  const payload={branch,week,done,pending:belum.size,total,percent:pct,fileName:file.name,cvCount:cvSet.size,adlCount:adlSet.size,unopnameCount:belum.size,uploadedAt:new Date().toISOString()};
  const res=await fetch('/api/so-progress',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'}),data=await res.json();
  if(!res.ok||!data.ok)throw Error(data.error||'Gagal menyimpan progres.');
+ latestLolosWorkbook=buildLolosWorkbook(cvRows,adlRows,branch,week,file.name);
+ latestLolosMeta={branch,week};
+ $('progressDownloadPanel').hidden=false;
+ const rr=XLSX.utils.decode_range(latestLolosWorkbook.Sheets['Barang Lolos SO']['!ref']);
+ $('progressDownloadInfo').textContent='Siap diunduh: '+Math.max(0,rr.e.r-6).toLocaleString('id-ID')+' barang.';
  msg.innerHTML='<b style="color:#15803d">Berhasil dikirim!</b><br>Progres: '+pct+'% · Sudah SO: '+done+' · Belum SO: '+belum.size+'<br>Minggu '+week+'. Upload ulang minggu yang sama akan memperbarui laporan.';
  }catch(e){msg.textContent='Gagal: '+e.message;}finally{btn.disabled=false;}
 });
