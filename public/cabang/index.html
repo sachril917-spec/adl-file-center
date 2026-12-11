@@ -96,11 +96,7 @@ body.view-open .menu-area{display:none}
   <button class="main-menu" type="button" data-open-view="progressView"><span class="menu-icon">📊</span><span><strong>KONTROL PROGRES SO MINGGUAN</strong><small>Input hasil SO minggu 2, 3, dan 4 serta pantau persentase penyelesaian</small></span><span class="menu-arrow">›</span></button>
   <button class="main-menu" id="sortirExcelMenu" type="button" data-open-view="sorterView"><span class="menu-icon">▦</span><span><strong>SORTIR EXCEL SO BULANAN</strong><small>Rapikan dan olah data Excel hasil stock opname</small></span><span class="menu-arrow">›</span></button>
  </nav>
- <div class="tool-login-info" role="note">
-  <strong>LOGIN SORTIR EXCEL SO BULANAN</strong><br>
-  User: <strong>Sachril</strong><br>
-  Password: <strong>321</strong>
- </div>
+ <button class="main-menu" id="prosesGrandMenu" type="button" data-open-view="grandView"><span class="menu-icon">📊</span><span><strong>PROSES KHUSUS SO GRAND</strong><small>Olah file SO Grand secara khusus</small></span><span class="menu-arrow">›</span></button>
 </section>
 <section class="app-view sorter-view" id="sorterView" aria-label="Aplikasi Sortir Excel">
  <div class="sorter-view-head">
@@ -108,6 +104,13 @@ body.view-open .menu-area{display:none}
   <button class="sorter-back view-home" type="button">← Kembali ke Menu Utama</button>
  </div>
  <iframe class="sorter-frame" id="sorterFrame" title="Aplikasi Sortir Excel SO Bulanan" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+</section>
+<section class="app-view sorter-view" id="grandView" aria-label="Proses Khusus SO Grand">
+ <div class="sorter-view-head">
+  <strong>Proses Khusus SO Grand — ADL</strong>
+  <button class="sorter-back view-home" type="button">← Kembali ke Menu Utama</button>
+ </div>
+ <iframe class="sorter-frame" id="grandFrame" title="Proses Khusus SO Grand" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>
 </section>
 <section class="app-view" id="progressView" aria-label="Kontrol Progres SO Mingguan"><div class="view-heading"><button class="view-home" type="button">← Menu Utama</button><span>MENU 02</span></div><section id="progressSOSection" class="card" style="margin:18px 20px;padding:18px;border:1px solid #d9e7fb;border-radius:18px;background:#fff">
  <h2 style="margin:0 0 8px;color:#12315c">📊 Kontrol Progres SO</h2>
@@ -166,10 +169,10 @@ body.view-open .menu-area{display:none}
 </main>
 <script>
 const sorterFrame=document.getElementById('sorterFrame');
-const appViews=['uploadView','progressView','sorterView'];
+const appViews=['uploadView','progressView','sorterView','grandView'];
 let activeAppView='';
 function showHome(fromHardwareBack=false){activeAppView='';document.body.classList.remove('view-open');appViews.forEach(id=>{const el=document.getElementById(id);if(el)el.classList.remove('active')});document.getElementById('homeDashboard').style.display='block';if(!fromHardwareBack&&history.state&&history.state.adlCabangView){history.replaceState(null,'',location.href)}window.scrollTo({top:0,behavior:'smooth'});}
-function openAppView(id){if(!appViews.includes(id))return;activeAppView=id;history.pushState({adlCabangView:id},'',location.href);appViews.forEach(viewId=>{const el=document.getElementById(viewId);if(el)el.classList.toggle('active',viewId===id)});document.body.classList.add('view-open');document.getElementById('homeDashboard').style.display='none';if(id==='sorterView'&&!sorterFrame.getAttribute('src'))sorterFrame.setAttribute('src','https://sobulananexcelsortir.netlify.app');window.scrollTo({top:0,behavior:'smooth'});}
+function openAppView(id){if(!appViews.includes(id))return;activeAppView=id;history.pushState({adlCabangView:id},'',location.href);appViews.forEach(viewId=>{const el=document.getElementById(viewId);if(el)el.classList.toggle('active',viewId===id)});document.body.classList.add('view-open');document.getElementById('homeDashboard').style.display='none';if(id==='sorterView'&&!sorterFrame.getAttribute('src'))sorterFrame.setAttribute('src','https://sobulananexcelsortir.netlify.app');if(id==='grandView'){const grandFrame=document.getElementById('grandFrame');if(!grandFrame.getAttribute('src'))grandFrame.setAttribute('src','https://prosesmentahso.netlify.app');}window.scrollTo({top:0,behavior:'smooth'});}
 document.querySelectorAll('[data-open-view]').forEach(btn=>btn.addEventListener('click',()=>openAppView(btn.dataset.openView)));
 document.querySelectorAll('.view-home').forEach(btn=>btn.addEventListener('click',()=>{if(activeAppView&&history.state&&history.state.adlCabangView)history.back();else showHome();}));
 // Tombol Back Android/WebView: dari halaman fitur kembali ke Menu Utama, bukan keluar aplikasi.
