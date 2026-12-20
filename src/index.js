@@ -403,6 +403,14 @@ async function saveGrandArchive(req,e){
  if(req.headers.get("Origin")!=="https://prosesmentahso.netlify.app")return J({ok:false,error:"Sumber aplikasi tidak diizinkan."},403);
  let form;try{form=await req.formData()}catch{return J({ok:false,error:"Form arsip tidak terbaca."},400)}
  const branch=String(form.get("branch")||"").trim(),dateStart=String(form.get("dateStart")||"").trim(),dateEnd=String(form.get("dateEnd")||"").trim(),raw=form.get("rawFile"),result=form.get("resultFile");
+ const baseTotalRaw=String(form.get("baseTotal")??""),finalTotalRaw=String(form.get("finalTotal")??""),adjustmentsRaw=String(form.get("adjustments")||"[]");
+ let baseTotal=Number(baseTotalRaw),finalTotal=Number(finalTotalRaw),adjustments=[];
+ try{adjustments=JSON.parse(adjustmentsRaw)}catch{return J({ok:false,error:"Rincian penyesuaian tidak terbaca."},400)}
+ if(!Number.isFinite(baseTotal)||!Number.isFinite(finalTotal)||!Array.isArray(adjustments)||adjustments.length>100)return J({ok:false,error:"Nominal atau rincian penyesuaian tidak valid."},400);
+ adjustments=adjustments.map(x=>({type:String(x?.type||""),description:String(x?.description||"").trim().slice(0,180),amount:Number(x?.amount)}));
+ if(adjustments.some(x=>!['plus','minus'].includes(x.type)||!x.description||!Number.isFinite(x.amount)||x.amount<=0))return J({ok:false,error:"Setiap rincian harus memiliki jenis, keterangan, dan nominal positif."},400);
+ const plus=adjustments.filter(x=>x.type==="plus").reduce((a,x)=>a+x.amount,0),minus=adjustments.filter(x=>x.type==="minus").reduce((a,x)=>a+x.amount,0);
+ if(Math.abs((baseTotal+plus-minus)-finalTotal)>0.01)return J({ok:false,error:"Perhitungan nominal akhir tidak cocok dengan rincian penyesuaian."},400);
  if(!branch||!dateStart||!dateEnd||!(raw instanceof File)||!(result instanceof File))return J({ok:false,error:"Cabang, tanggal mulai, tanggal selesai, file mentahan, dan file hasil wajib ada."},400);
  const validDate=x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&!Number.isNaN(Date.parse(x+"T00:00:00Z"))&&new Date(x+"T00:00:00Z").toISOString().slice(0,10)===x;
  if(!validDate(dateStart)||!validDate(dateEnd)||dateEnd<dateStart)return J({ok:false,error:"Rentang tanggal SO Grand tidak valid."},400);
@@ -416,7 +424,7 @@ async function saveGrandArchive(req,e){
  try{
   rawSaved=await putOne(raw,rawKey);resultSaved=await putOne(result,resultKey);
   const records=await readGrandArchives(e);
-  const record={id,branch,dateStart,dateEnd,period:dateStart+" s.d. "+dateEnd,createdAt:now.toISOString(),raw:rawSaved,result:resultSaved};
+  const record={id,branch,dateStart,dateEnd,period:dateStart+" s.d. "+dateEnd,createdAt:now.toISOString(),baseTotal,adjustments,addedTotal:plus,deductedTotal:minus,finalTotal,raw:rawSaved,result:resultSaved};
   records.unshift(record);await writeGrandArchives(e,records);
   await cacheDelete(e,"listing");return J({ok:true,record,message:"Arsip SO Grand tersimpan dan terverifikasi."});
  }catch(err){
