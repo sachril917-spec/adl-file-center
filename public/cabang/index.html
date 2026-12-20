@@ -226,7 +226,7 @@ document.getElementById("dailyRefresh").addEventListener("click", () => renderDa
 renderDaily();
 
 const branchSelect=document.getElementById('b'),form=document.getElementById('uploadForm'),message=document.getElementById('msg'),sendBtn=document.getElementById('sendBtn');
-function sendGrandContext(){const frame=document.getElementById('grandFrame');if(!frame||!frame.contentWindow||!frame.getAttribute('src'))return false;const branch=String(branchSelect.value||'').trim();if(!branch)return false;try{const branches=Array.from(branchSelect.options).map(o=>String(o.value||'').trim()).filter(Boolean);frame.contentWindow.postMessage({type:'ADL_GRAND_CONTEXT',apiBase:location.origin,branch,branches},'https://prosesmentahso.netlify.app');return true;}catch(e){return false;}}
+function sendGrandContext(){const frame=document.getElementById('grandFrame');if(!frame||!frame.contentWindow||!frame.getAttribute('src'))return false;try{const branch=String(branchSelect.value||'').trim();const branches=Array.from(branchSelect.options).map(o=>String(o.value||'').trim()).filter(Boolean);if(!branches.length)return false;frame.contentWindow.postMessage({type:'ADL_GRAND_CONTEXT',apiBase:location.origin,branch,branches},'https://prosesmentahso.netlify.app');return true;}catch(e){return false;}}
 window.addEventListener('message',ev=>{const frame=document.getElementById('grandFrame');if(ev.origin!=='https://prosesmentahso.netlify.app'||!frame||ev.source!==frame.contentWindow||!ev.data||ev.data.type!=='ADL_GRAND_CONTEXT_REQUEST')return;sendGrandContext();});
 branchSelect.addEventListener('change',sendGrandContext);
 
@@ -336,6 +336,7 @@ async function loadBranches(){try{
  branchSelect.innerHTML='<option value="">Pilih cabang...</option>';
  branchNames.forEach(n=>branchSelect.add(new Option(n,n)));
  await checkSO();
+ sendGrandContext();
  }catch(e){branchSelect.innerHTML='<option value="">Daftar cabang gagal dimuat</option>';periodLabel.className='status err';periodLabel.textContent='Gagal memuat daftar cabang. Periksa koneksi lalu muat ulang halaman.';message.textContent='Gagal memuat daftar cabang. Periksa koneksi lalu muat ulang halaman.'}}
 document.getElementById('checkStatus').addEventListener('click',checkSO);
 form.addEventListener('submit',async event=>{
