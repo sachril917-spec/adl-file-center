@@ -403,7 +403,7 @@ async function saveGrandArchive(req,e){
  if(req.headers.get("Origin")!=="https://prosesmentahso.netlify.app")return J({ok:false,error:"Sumber aplikasi tidak diizinkan."},403);
  let form;try{form=await req.formData()}catch{return J({ok:false,error:"Form arsip tidak terbaca."},400)}
  const branch=String(form.get("branch")||"").trim(),dateStart=String(form.get("dateStart")||"").trim(),dateEnd=String(form.get("dateEnd")||"").trim(),raw=form.get("rawFile"),result=form.get("resultFile");
- const baseTotalRaw=String(form.get("baseTotal")??""),finalTotalRaw=String(form.get("finalTotal")??""),adjustmentsRaw=String(form.get("adjustments")||"[]");
+ const baseTotalRaw=String(form.get("baseTotal")??""),finalTotalRaw=String(form.get("finalTotal")??""),adjustmentsRaw=String(form.get("adjustments")||"[]"),signerName=String(form.get("signerName")||"").trim().slice(0,100),signatureFile=form.get("signatureFile"),signedSheet=form.get("signedSheet");
  let baseTotal=Number(baseTotalRaw),finalTotal=Number(finalTotalRaw),adjustments=[];
  try{adjustments=JSON.parse(adjustmentsRaw)}catch{return J({ok:false,error:"Rincian penyesuaian tidak terbaca."},400)}
  if(!Number.isFinite(baseTotal)||!Number.isFinite(finalTotal)||!Array.isArray(adjustments)||adjustments.length>100)return J({ok:false,error:"Nominal atau rincian penyesuaian tidak valid."},400);
@@ -411,24 +411,25 @@ async function saveGrandArchive(req,e){
  if(adjustments.some(x=>!['plus','minus'].includes(x.type)||!x.description||!Number.isFinite(x.amount)||x.amount<=0))return J({ok:false,error:"Setiap rincian harus memiliki jenis, keterangan, dan nominal positif."},400);
  const plus=adjustments.filter(x=>x.type==="plus").reduce((a,x)=>a+x.amount,0),minus=adjustments.filter(x=>x.type==="minus").reduce((a,x)=>a+x.amount,0);
  if(Math.abs((baseTotal+plus-minus)-finalTotal)>0.01)return J({ok:false,error:"Perhitungan nominal akhir tidak cocok dengan rincian penyesuaian."},400);
- if(!branch||!dateStart||!dateEnd||!(raw instanceof File)||!(result instanceof File))return J({ok:false,error:"Cabang, tanggal mulai, tanggal selesai, file mentahan, dan file hasil wajib ada."},400);
+ if(!branch||!dateStart||!dateEnd||!(raw instanceof File)||!(result instanceof File)||!signerName||!(signatureFile instanceof File)||!(signedSheet instanceof File))return J({ok:false,error:"Cabang, tanggal, dua file Excel, nama, tanda tangan, dan lembar pengesahan wajib ada."},400);
  const validDate=x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&!Number.isNaN(Date.parse(x+"T00:00:00Z"))&&new Date(x+"T00:00:00Z").toISOString().slice(0,10)===x;
  if(!validDate(dateStart)||!validDate(dateEnd)||dateEnd<dateStart)return J({ok:false,error:"Rentang tanggal SO Grand tidak valid."},400);
  if(!(await getBranches(e)).includes(branch))return J({ok:false,error:"Cabang tidak terdaftar."},400);
  const validExcel=f=>/\.(xlsx|xls)$/i.test(f.name||"")&&f.size>0&&f.size<=25*1024*1024;
  if(!validExcel(raw)||!validExcel(result))return J({ok:false,error:"Kedua file harus Excel .xls/.xlsx dengan ukuran maksimal 25 MB per file."},400);
+ if(signatureFile.type!=="image/png"||signatureFile.size<100||signatureFile.size>3*1024*1024||!/^Lembar_Pengesahan_SO_Grand\.html$/i.test(signedSheet.name||"")||signedSheet.size<100||signedSheet.size>5*1024*1024)return J({ok:false,error:"File tanda tangan PNG atau lembar pengesahan tidak valid."},400);
  const now=new Date(),period=jakartaPeriod(now),id=crypto.randomUUID(),base=`${dateStart.slice(0,4)}/${dateStart.slice(5,7)}/${clean(branch)}/SO_Grand_Arsip/${id}`;
- const rawKey=base+"/mentahan_"+clean(raw.name),resultKey=base+"/hasil_"+clean(result.name);
+ const rawKey=base+"/mentahan_"+clean(raw.name),resultKey=base+"/hasil_"+clean(result.name),signatureKey=base+"/ttd_"+clean(signatureFile.name),signedSheetKey=base+"/lembar_pengesahan_"+clean(signedSheet.name);
  const putOne=async(file,key)=>{const bytes=await file.arrayBuffer(),hash=bytesToHex(await crypto.subtle.digest("SHA-256",bytes));const r=await s(e,key,"PUT",bytes,{"Content-Type":file.type||"application/octet-stream","x-amz-meta-adl-sha256":hash});if(!r.ok)throw Error("Gagal mengunggah "+file.name+" (HTTP "+r.status+").");const check=await s(e,key,"GET");if(!check.ok)throw Error("Verifikasi "+file.name+" gagal (HTTP "+check.status+").");const saved=await check.arrayBuffer();if(saved.byteLength!==file.size||bytesToHex(await crypto.subtle.digest("SHA-256",saved))!==hash)throw Error("Verifikasi isi "+file.name+" tidak cocok.");return {key,size:file.size,name:file.name};};
- let rawSaved=null,resultSaved=null;
+ let rawSaved=null,resultSaved=null,signatureSaved=null,signedSheetSaved=null;
  try{
-  rawSaved=await putOne(raw,rawKey);resultSaved=await putOne(result,resultKey);
+  rawSaved=await putOne(raw,rawKey);resultSaved=await putOne(result,resultKey);signatureSaved=await putOne(signatureFile,signatureKey);signedSheetSaved=await putOne(signedSheet,signedSheetKey);
   const records=await readGrandArchives(e);
-  const record={id,branch,dateStart,dateEnd,period:dateStart+" s.d. "+dateEnd,createdAt:now.toISOString(),baseTotal,adjustments,addedTotal:plus,deductedTotal:minus,finalTotal,raw:rawSaved,result:resultSaved};
+  const record={id,branch,dateStart,dateEnd,period:dateStart+" s.d. "+dateEnd,createdAt:now.toISOString(),baseTotal,adjustments,addedTotal:plus,deductedTotal:minus,finalTotal,signerName,signature:signatureSaved,signedSheet:signedSheetSaved,raw:rawSaved,result:resultSaved};
   records.unshift(record);await writeGrandArchives(e,records);
   await cacheDelete(e,"listing");return J({ok:true,record,message:"Arsip SO Grand tersimpan dan terverifikasi."});
  }catch(err){
-  for(const k of [resultSaved?.key,rawSaved?.key])if(k){try{await s(e,k,"DELETE")}catch{}}
+  for(const k of [signedSheetSaved?.key,signatureSaved?.key,resultSaved?.key,rawSaved?.key])if(k){try{await s(e,k,"DELETE")}catch{}}
   return J({ok:false,error:err.message||"Gagal menyimpan arsip."},502);
  }
 }
@@ -441,7 +442,7 @@ async function deleteGrandArchive(req,e){
  const id=String(body.id||"");if(!/^[0-9a-f-]{36}$/i.test(id))return J({ok:false,error:"ID arsip tidak valid."},400);
  let records;try{records=await readGrandArchives(e)}catch(err){return J({ok:false,error:err.message},502)}
  const rec=records.find(x=>x.id===id);if(!rec)return J({ok:false,error:"Arsip tidak ditemukan."},404);
- for(const item of [rec.raw,rec.result]){
+ for(const item of [rec.raw,rec.result,rec.signature,rec.signedSheet].filter(Boolean)){
   if(!item?.key||!item.key.includes("/SO_Grand_Arsip/"))return J({ok:false,error:"Kunci arsip tidak valid; penghapusan dibatalkan."},400);
   const r=await s(e,item.key,"DELETE");if(!r.ok&&r.status!==404)return J({ok:false,error:"Gagal menghapus salah satu file arsip (HTTP "+r.status+")."},502);
   await cacheDelete(e,"file",item.key);
