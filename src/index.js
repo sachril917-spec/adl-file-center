@@ -387,6 +387,58 @@ async function getSOProgress(e){
  return J({ok:true,year:period.year,month:period.month,period:period.year+"-"+period.month,branches,records:rows,submittedBranches:submittedBranches.length,submittedReports:records.length});
 }
 
+
+const GRAND_ARCHIVE_META="__config/grand-archives.json";
+async function readGrandArchives(e){
+ const r=await s(e,GRAND_ARCHIVE_META,"GET");
+ if(r.status===404)return [];
+ if(!r.ok)throw Error("Gagal membaca indeks Arsip SO Grand (HTTP "+r.status+").");
+ const d=await r.json();return Array.isArray(d.records)?d.records:[];
+}
+async function writeGrandArchives(e,records){
+ const r=await s(e,GRAND_ARCHIVE_META,"PUT",JSON.stringify({records,updatedAt:new Date().toISOString()}),{"Content-Type":"application/json"});
+ if(!r.ok)throw Error("Gagal memperbarui indeks Arsip SO Grand (HTTP "+r.status+").");
+}
+async function saveGrandArchive(req,e){
+ if(req.headers.get("Origin")!=="https://prosesmentahso.netlify.app")return J({ok:false,error:"Sumber aplikasi tidak diizinkan."},403);
+ let form;try{form=await req.formData()}catch{return J({ok:false,error:"Form arsip tidak terbaca."},400)}
+ const branch=String(form.get("branch")||"").trim(),raw=form.get("rawFile"),result=form.get("resultFile");
+ if(!branch||!(raw instanceof File)||!(result instanceof File))return J({ok:false,error:"Cabang, file mentahan, dan file hasil wajib ada."},400);
+ if(!(await getBranches(e)).includes(branch))return J({ok:false,error:"Cabang tidak terdaftar."},400);
+ const validExcel=f=>/\.(xlsx|xls)$/i.test(f.name||"")&&f.size>0&&f.size<=25*1024*1024;
+ if(!validExcel(raw)||!validExcel(result))return J({ok:false,error:"Kedua file harus Excel .xls/.xlsx dengan ukuran maksimal 25 MB per file."},400);
+ const now=new Date(),period=jakartaPeriod(now),id=crypto.randomUUID(),base=`${period.year}/${period.month}/${clean(branch)}/SO_Grand_Arsip/${id}`;
+ const rawKey=base+"/mentahan_"+clean(raw.name),resultKey=base+"/hasil_"+clean(result.name);
+ const putOne=async(file,key)=>{const bytes=await file.arrayBuffer(),hash=bytesToHex(await crypto.subtle.digest("SHA-256",bytes));const r=await s(e,key,"PUT",bytes,{"Content-Type":file.type||"application/octet-stream","x-amz-meta-adl-sha256":hash});if(!r.ok)throw Error("Gagal mengunggah "+file.name+" (HTTP "+r.status+").");const check=await s(e,key,"GET");if(!check.ok)throw Error("Verifikasi "+file.name+" gagal (HTTP "+check.status+").");const saved=await check.arrayBuffer();if(saved.byteLength!==file.size||bytesToHex(await crypto.subtle.digest("SHA-256",saved))!==hash)throw Error("Verifikasi isi "+file.name+" tidak cocok.");return {key,size:file.size,name:file.name};};
+ let rawSaved=null,resultSaved=null;
+ try{
+  rawSaved=await putOne(raw,rawKey);resultSaved=await putOne(result,resultKey);
+  const records=await readGrandArchives(e);
+  const record={id,branch,period:period.year+"-"+period.month,createdAt:now.toISOString(),raw:rawSaved,result:resultSaved};
+  records.unshift(record);await writeGrandArchives(e,records);
+  await cacheDelete(e,"listing");return J({ok:true,record,message:"Arsip SO Grand tersimpan dan terverifikasi."});
+ }catch(err){
+  for(const k of [resultSaved?.key,rawSaved?.key])if(k){try{await s(e,k,"DELETE")}catch{}}
+  return J({ok:false,error:err.message||"Gagal menyimpan arsip."},502);
+ }
+}
+async function adminGrandArchives(req,e){
+ if(!await adminSessionValid(req,e))return J({ok:false,error:"Admin belum login."},401);
+ try{return J({ok:true,records:await readGrandArchives(e)})}catch(err){return J({ok:false,error:err.message},502)}
+}
+async function deleteGrandArchive(req,e){
+ let body;try{body=await req.json()}catch{return J({ok:false,error:"Permintaan hapus tidak valid."},400)}
+ const id=String(body.id||"");if(!/^[0-9a-f-]{36}$/i.test(id))return J({ok:false,error:"ID arsip tidak valid."},400);
+ let records;try{records=await readGrandArchives(e)}catch(err){return J({ok:false,error:err.message},502)}
+ const rec=records.find(x=>x.id===id);if(!rec)return J({ok:false,error:"Arsip tidak ditemukan."},404);
+ for(const item of [rec.raw,rec.result]){
+  if(!item?.key||!item.key.includes("/SO_Grand_Arsip/"))return J({ok:false,error:"Kunci arsip tidak valid; penghapusan dibatalkan."},400);
+  const r=await s(e,item.key,"DELETE");if(!r.ok&&r.status!==404)return J({ok:false,error:"Gagal menghapus salah satu file arsip (HTTP "+r.status+")."},502);
+  await cacheDelete(e,"file",item.key);
+ }
+ await writeGrandArchives(e,records.filter(x=>x.id!==id));await cacheDelete(e,"listing");
+ return J({ok:true,message:"Kedua file arsip berhasil dihapus."});
+}
 export default {async fetch(req,e){if(req.method==="OPTIONS")return new Response(null,{status:204,headers:H});const url=new URL(req.url),p=url.pathname;if(p==="/api/health")return J({ok:true,storage:"Backblaze B2"});
 try{
  if(p==="/api/monitor/heartbeat"&&req.method==="POST")
@@ -535,6 +587,9 @@ if(p==="/api/daily-motivation"&&req.method==="GET"){
    return new Response(zipped,{status:200,headers:{...H,"Content-Type":"application/zip","Content-Disposition":`attachment; filename="${filename}"`,"Content-Length":String(zipped.byteLength),"Cache-Control":"no-store"}});
  }
 
+ if(p==="/api/grand-archive/save"&&req.method==="POST")return await saveGrandArchive(req,e);
+ if(p==="/api/admin/grand-archive"&&req.method==="GET")return await adminGrandArchives(req,e);
+ if(p==="/api/admin/grand-archive/delete"&&req.method==="POST")return await deleteGrandArchive(req,e);
  if(p==="/api/inbox"){if(!await adminSessionValid(req,e))return J({ok:false,error:"Admin belum login."},401);let f=await list(e);f.sort((a,b)=>String(b.modified).localeCompare(String(a.modified)));return J({ok:true,files:f});}
  if(p==="/api/download"){
    const k=url.searchParams.get("key");
