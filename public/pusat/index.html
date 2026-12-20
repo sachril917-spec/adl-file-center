@@ -431,6 +431,7 @@ body.adl-section-mode[data-adl-section="monitoring"] #adlMonitoring{display:bloc
     <button type="button" data-section="soStatus">✓ Status SO</button>
     <button type="button" data-section="progressSO">📊 Kontrol Progres SO</button>
     <button type="button" data-section="soFinal">⇄ SO Final &amp; Bandingkan</button>
+    <button type="button" data-section="grandArchive">📦 Arsip SO Grand</button>
     <button type="button" data-section="archive">▤ Arsip Berkas</button>
     <button type="button" data-section="monitoring">📱 Monitoring HP</button>
   </div>
@@ -448,6 +449,7 @@ body.adl-section-mode[data-adl-section="monitoring"] #adlMonitoring{display:bloc
   <span class="smallnote">Pembaruan otomatis setiap 30 detik.</span>
 </div><div class="so-stats"><div class="so-stat"><span>Online</span><strong id="monitorOnline">—</strong></div><div class="so-stat"><span>Offline</span><strong id="monitorOffline">—</strong></div><div class="so-stat"><span>Total perangkat</span><strong id="monitorTotal">—</strong></div></div><div id="monitorStatus" class="status">Masukkan token monitoring lalu tekan Muat perangkat.</div><div id="monitorList"></div><div class="smallnote">Catatan: nama pemilik tidak dapat dipastikan otomatis. Model HP bergantung pada informasi yang dikirim browser Android.</div></section>
 
+<section class="card" id="adlGrandArchive"><h2>📦 Arsip SO Grand</h2><div class="sub">Arsip yang disimpan secara manual dari menu Proses Khusus SO Grand. Setiap arsip berisi file mentahan dan hasil proses.</div><div class="period" style="margin:12px 0"><button id="grandArchiveReload" type="button">↻ Muat arsip</button></div><div id="grandArchiveStatus" class="status">Tekan Muat arsip untuk melihat data.</div><div id="grandArchiveList"></div></section>
 <section class="card" id="adlArchive"><h2>🗂️ Arsip Berkas</h2><div class="sub">Cari, saring, pratinjau, dan unduh berkas cabang.</div><div class="period" style="margin:12px 0;padding:12px;border:1px solid #dbe3ef;border-radius:12px"><strong>⬇ Unduh Semua Berkas Bulanan</strong><div class="sub">Gabungkan semua berkas cabang yang diterima pada bulan terpilih menjadi satu ZIP.</div><label>Bulan <select id="bulkMonth" aria-label="Bulan arsip bulanan"><option value="01">Januari</option><option value="02">Februari</option><option value="03">Maret</option><option value="04">April</option><option value="05">Mei</option><option value="06">Juni</option><option value="07">Juli</option><option value="08">Agustus</option><option value="09">September</option><option value="10">Oktober</option><option value="11" selected>November</option><option value="12">Desember</option></select></label><label style="margin-left:8px">Tahun <input id="bulkYear" type="number" min="2020" max="2100" value="2026" style="width:100px"></label><button id="bulkDownload" type="button" style="margin-top:10px">⬇ Unduh ZIP Bulanan</button><div id="bulkStatus" class="status" aria-live="polite"></div></div><div class="controls"><input id="q" placeholder="Cari nama file atau jenis laporan…"><select id="branchFilter"><option value="">Semua cabang</option></select><select id="yearFilter"><option value="">Semua tahun</option></select><select id="monthFilter"><option value="">Semua bulan</option><option value="01">Januari</option><option value="02">Februari</option><option value="03">Maret</option><option value="04">April</option><option value="05">Mei</option><option value="06">Juni</option><option value="07">Juli</option><option value="08">Agustus</option><option value="09">September</option><option value="10">Oktober</option><option value="11">November</option><option value="12">Desember</option></select></div><div id="list"></div><div class="smallnote">Excel dan Word dapat dipratinjau tanpa mengunduh. Berkas asli tetap tersimpan seperti semula.</div></section>
 </main>
 <div id="previewModal" role="dialog" aria-modal="true" aria-labelledby="previewTitle"><section id="previewPanel"><div id="previewTop"><h2 id="previewTitle">Pratinjau berkas</h2><button id="closePreview" type="button">Tutup ✕</button></div><div id="previewMessage" class="status">Memuat isi berkas...</div><div id="previewBody" style="overflow:auto;max-height:70vh;margin-top:12px"></div></section></div>
@@ -606,8 +608,8 @@ setInterval(()=>{
  const nav=document.getElementById('adlSectionNav'), items=document.getElementById('adlNavItems'), toggle=document.getElementById('adlMenuToggle');
  if(!nav||!items||!toggle)return;
  const SECTION_KEY='adlPusatActiveSectionV3';
- const validSections=['overview','soStatus','progressSO','soFinal','archive','monitoring'];
- const targets={overview:'adlOverview',soStatus:'adlSoStatus',progressSO:'adlProgressSO',soFinal:'soFinalCard',archive:'adlArchive',monitoring:'adlMonitoring'};
+ const validSections=['overview','soStatus','progressSO','soFinal','grandArchive','archive','monitoring'];
+ const targets={overview:'adlOverview',soStatus:'adlSoStatus',progressSO:'adlProgressSO',soFinal:'soFinalCard',grandArchive:'adlGrandArchive',archive:'adlArchive',monitoring:'adlMonitoring'};
  let returning=false;
  function loggedIn(){return !document.getElementById('adminBar')?.classList.contains('hidden');}
  function activeSection(){const v=document.body.dataset.adlSection||localStorage.getItem(SECTION_KEY)||'overview';return validSections.includes(v)?v:'overview';}
@@ -643,7 +645,7 @@ setInterval(()=>{
   const b=e.target.closest('[data-section]');if(!b)return;
   const name=b.dataset.section;
   if(name!=='overview'&&activeSection()==='overview')history.pushState({adlPusatFeature:true},'',location.href);
-  showSection(name,{scroll:true});
+  showSection(name,{scroll:true});if(name==='grandArchive')window.loadGrandArchives?.();
  });
  toggle.addEventListener('click',()=>{const collapsed=nav.classList.toggle('collapsed');toggle.setAttribute('aria-expanded',String(!collapsed));toggle.textContent=collapsed?'☰ Buka menu':'☰ Menu'});
  const originalLoad=window.load;
@@ -709,6 +711,40 @@ async function loadProgressSO(){
 }
 btn.addEventListener('click',loadProgressSO);
 document.querySelector('#adlNavItems [data-section="progressSO"]')?.addEventListener('click',loadProgressSO);
+})();
+</script>
+
+<script>
+(function(){
+ const reload=document.getElementById('grandArchiveReload'),status=document.getElementById('grandArchiveStatus'),list=document.getElementById('grandArchiveList');
+ if(!reload||!status||!list)return;
+ const escHtml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ window.loadGrandArchives=async function(){
+  reload.disabled=true;status.className='status';status.textContent='Memuat arsip SO Grand...';
+  try{
+   const r=await fetch('/api/admin/grand-archive',{cache:'no-store',credentials:'same-origin'}),d=await r.json();
+   if(!r.ok||!d.ok)throw Error(d.error||'Gagal memuat arsip.');
+   const records=Array.isArray(d.records)?d.records:[];
+   if(!records.length){list.innerHTML='';status.textContent='Belum ada arsip SO Grand yang disimpan.';return;}
+   list.innerHTML=records.map(x=>{
+    const raw=x.raw||{},result=x.result||{},date=x.createdAt?new Date(x.createdAt).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}):'—';
+    return `<article style="border:1px solid #dbe3ef;border-radius:12px;padding:13px;margin:10px 0"><strong>${escHtml(x.branch||'Cabang')}</strong><div class="smallnote">Periode: ${escHtml(x.period||'—')} · Disimpan: ${escHtml(date)}</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><a class="button" href="/api/download?key=${encodeURIComponent(raw.key||'')}" target="_blank" rel="noopener">⬇ Mentahan: ${escHtml(raw.name||'Excel')}</a><a class="button" href="/api/download?key=${encodeURIComponent(result.key||'')}" target="_blank" rel="noopener">⬇ Hasil: ${escHtml(result.name||'Excel')}</a><button type="button" data-grand-delete="${escHtml(x.id)}" style="background:#b91c1c">Hapus arsip</button></div></article>`;
+   }).join('');
+   status.className='status good';status.textContent='Arsip ditemukan: '+records.length;
+  }catch(err){status.className='status warn';status.textContent=err.message||'Gagal memuat arsip.';list.innerHTML='';}
+  finally{reload.disabled=false;}
+ };
+ reload.addEventListener('click',window.loadGrandArchives);
+ list.addEventListener('click',async ev=>{
+  const btn=ev.target.closest('[data-grand-delete]');if(!btn)return;
+  if(!confirm('Hapus arsip SO Grand ini beserta file mentahan dan hasil proses?'))return;
+  btn.disabled=true;
+  try{
+   const r=await fetch('/api/admin/grand-archive/delete',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:btn.dataset.grandDelete})});
+   const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Gagal menghapus arsip.');
+   await window.loadGrandArchives();
+  }catch(err){alert(err.message||'Gagal menghapus arsip.');btn.disabled=false;}
+ });
 })();
 </script>
 </body></html>
