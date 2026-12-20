@@ -402,19 +402,21 @@ async function writeGrandArchives(e,records){
 async function saveGrandArchive(req,e){
  if(req.headers.get("Origin")!=="https://prosesmentahso.netlify.app")return J({ok:false,error:"Sumber aplikasi tidak diizinkan."},403);
  let form;try{form=await req.formData()}catch{return J({ok:false,error:"Form arsip tidak terbaca."},400)}
- const branch=String(form.get("branch")||"").trim(),raw=form.get("rawFile"),result=form.get("resultFile");
- if(!branch||!(raw instanceof File)||!(result instanceof File))return J({ok:false,error:"Cabang, file mentahan, dan file hasil wajib ada."},400);
+ const branch=String(form.get("branch")||"").trim(),dateStart=String(form.get("dateStart")||"").trim(),dateEnd=String(form.get("dateEnd")||"").trim(),raw=form.get("rawFile"),result=form.get("resultFile");
+ if(!branch||!dateStart||!dateEnd||!(raw instanceof File)||!(result instanceof File))return J({ok:false,error:"Cabang, tanggal mulai, tanggal selesai, file mentahan, dan file hasil wajib ada."},400);
+ const validDate=x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&!Number.isNaN(Date.parse(x+"T00:00:00Z"))&&new Date(x+"T00:00:00Z").toISOString().slice(0,10)===x;
+ if(!validDate(dateStart)||!validDate(dateEnd)||dateEnd<dateStart)return J({ok:false,error:"Rentang tanggal SO Grand tidak valid."},400);
  if(!(await getBranches(e)).includes(branch))return J({ok:false,error:"Cabang tidak terdaftar."},400);
  const validExcel=f=>/\.(xlsx|xls)$/i.test(f.name||"")&&f.size>0&&f.size<=25*1024*1024;
  if(!validExcel(raw)||!validExcel(result))return J({ok:false,error:"Kedua file harus Excel .xls/.xlsx dengan ukuran maksimal 25 MB per file."},400);
- const now=new Date(),period=jakartaPeriod(now),id=crypto.randomUUID(),base=`${period.year}/${period.month}/${clean(branch)}/SO_Grand_Arsip/${id}`;
+ const now=new Date(),period=jakartaPeriod(now),id=crypto.randomUUID(),base=`${dateStart.slice(0,4)}/${dateStart.slice(5,7)}/${clean(branch)}/SO_Grand_Arsip/${id}`;
  const rawKey=base+"/mentahan_"+clean(raw.name),resultKey=base+"/hasil_"+clean(result.name);
  const putOne=async(file,key)=>{const bytes=await file.arrayBuffer(),hash=bytesToHex(await crypto.subtle.digest("SHA-256",bytes));const r=await s(e,key,"PUT",bytes,{"Content-Type":file.type||"application/octet-stream","x-amz-meta-adl-sha256":hash});if(!r.ok)throw Error("Gagal mengunggah "+file.name+" (HTTP "+r.status+").");const check=await s(e,key,"GET");if(!check.ok)throw Error("Verifikasi "+file.name+" gagal (HTTP "+check.status+").");const saved=await check.arrayBuffer();if(saved.byteLength!==file.size||bytesToHex(await crypto.subtle.digest("SHA-256",saved))!==hash)throw Error("Verifikasi isi "+file.name+" tidak cocok.");return {key,size:file.size,name:file.name};};
  let rawSaved=null,resultSaved=null;
  try{
   rawSaved=await putOne(raw,rawKey);resultSaved=await putOne(result,resultKey);
   const records=await readGrandArchives(e);
-  const record={id,branch,period:period.year+"-"+period.month,createdAt:now.toISOString(),raw:rawSaved,result:resultSaved};
+  const record={id,branch,dateStart,dateEnd,period:dateStart+" s.d. "+dateEnd,createdAt:now.toISOString(),raw:rawSaved,result:resultSaved};
   records.unshift(record);await writeGrandArchives(e,records);
   await cacheDelete(e,"listing");return J({ok:true,record,message:"Arsip SO Grand tersimpan dan terverifikasi."});
  }catch(err){
