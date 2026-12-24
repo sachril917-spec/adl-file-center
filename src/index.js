@@ -413,19 +413,19 @@ async function saveGrandArchive(req,e){
  if(adjustments.some(x=>!['plus','minus'].includes(x.type)||!x.description||!Number.isFinite(x.amount)||x.amount<=0))return J({ok:false,error:"Setiap rincian harus memiliki jenis, keterangan, dan nominal positif."},400);
  const plus=adjustments.filter(x=>x.type==="plus").reduce((a,x)=>a+x.amount,0),minus=adjustments.filter(x=>x.type==="minus").reduce((a,x)=>a+x.amount,0);
  if(Math.abs((baseTotal+plus-minus)-finalTotal)>0.01)return J({ok:false,error:"Perhitungan nominal akhir tidak cocok dengan rincian penyesuaian."},400);
- if(!branch||!dateStart||!dateEnd||!(raw instanceof File)||!(result instanceof File)||!signerName||!(signatureFile instanceof File)||!(signedSheet instanceof File))return J({ok:false,error:"Cabang, tanggal, dua file Excel, nama, tanda tangan, dan lembar pengesahan wajib ada."},400);
+ if(!branch||!dateStart||!dateEnd||!(raw instanceof File)||!(result instanceof File)||!(signedSheet instanceof File))return J({ok:false,error:"Cabang, tanggal, dua file Excel, dan lembar pengesahan wajib ada."},400);
  const validDate=x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&!Number.isNaN(Date.parse(x+"T00:00:00Z"))&&new Date(x+"T00:00:00Z").toISOString().slice(0,10)===x;
  if(!validDate(dateStart)||!validDate(dateEnd)||dateEnd<dateStart)return J({ok:false,error:"Rentang tanggal SO Grand tidak valid."},400);
  if(!(await getBranches(e)).includes(branch))return J({ok:false,error:"Cabang tidak terdaftar."},400);
  const validExcel=f=>/\.(xlsx|xls)$/i.test(f.name||"")&&f.size>0&&f.size<=25*1024*1024;
  if(!validExcel(raw)||!validExcel(result))return J({ok:false,error:"Kedua file harus Excel .xls/.xlsx dengan ukuran maksimal 25 MB per file."},400);
- if(signatureFile.type!=="image/png"||signatureFile.size<100||signatureFile.size>3*1024*1024||!/^Lembar_Pengesahan_SO_Grand\.html$/i.test(signedSheet.name||"")||signedSheet.size<100||signedSheet.size>5*1024*1024)return J({ok:false,error:"File tanda tangan PNG atau lembar pengesahan tidak valid."},400);
+ if((signatureFile!==null&&(!(signatureFile instanceof File)||signatureFile.type!=="image/png"||signatureFile.size<100||signatureFile.size>3*1024*1024))||!/^Lembar_Pengesahan_SO_Grand\.html$/i.test(signedSheet.name||"")||signedSheet.size<100||signedSheet.size>5*1024*1024)return J({ok:false,error:"File tanda tangan PNG atau lembar pengesahan tidak valid."},400);
  const now=new Date(),period=jakartaPeriod(now),id=crypto.randomUUID(),base=`${dateStart.slice(0,4)}/${dateStart.slice(5,7)}/${clean(branch)}/SO_Grand_Arsip/${id}`;
- const rawKey=base+"/mentahan_"+clean(raw.name),resultKey=base+"/hasil_"+clean(result.name),signatureKey=base+"/ttd_"+clean(signatureFile.name),signedSheetKey=base+"/lembar_pengesahan_"+clean(signedSheet.name);
+ const rawKey=base+"/mentahan_"+clean(raw.name),resultKey=base+"/hasil_"+clean(result.name),signatureKey=signatureFile?base+"/ttd_"+clean(signatureFile.name):null,signedSheetKey=base+"/lembar_pengesahan_"+clean(signedSheet.name);
  const putOne=async(file,key)=>{const bytes=await file.arrayBuffer(),hash=bytesToHex(await crypto.subtle.digest("SHA-256",bytes));const r=await s(e,key,"PUT",bytes,{"Content-Type":file.type||"application/octet-stream","x-amz-meta-adl-sha256":hash});if(!r.ok)throw Error("Gagal mengunggah "+file.name+" (HTTP "+r.status+").");const check=await s(e,key,"GET");if(!check.ok)throw Error("Verifikasi "+file.name+" gagal (HTTP "+check.status+").");const saved=await check.arrayBuffer();if(saved.byteLength!==file.size||bytesToHex(await crypto.subtle.digest("SHA-256",saved))!==hash)throw Error("Verifikasi isi "+file.name+" tidak cocok.");return {key,size:file.size,name:file.name};};
  let rawSaved=null,resultSaved=null,signatureSaved=null,signedSheetSaved=null;
  try{
-  rawSaved=await putOne(raw,rawKey);resultSaved=await putOne(result,resultKey);signatureSaved=await putOne(signatureFile,signatureKey);signedSheetSaved=await putOne(signedSheet,signedSheetKey);
+  rawSaved=await putOne(raw,rawKey);resultSaved=await putOne(result,resultKey);if(signatureFile)signatureSaved=await putOne(signatureFile,signatureKey);signedSheetSaved=await putOne(signedSheet,signedSheetKey);
   const records=await readGrandArchives(e);
   const summary={branch,dateStart,dateEnd,baseTotal,addedTotal:plus,deductedTotal:minus,finalTotal,signerName,adjustments,resultDetails};
   const record={schemaVersion:2,id,branch,dateStart,dateEnd,period:dateStart+" s.d. "+dateEnd,createdAt:now.toISOString(),baseTotal,adjustments,resultDetails,addedTotal:plus,deductedTotal:minus,finalTotal,signerName,summary,signature:signatureSaved,signedSheet:signedSheetSaved,raw:rawSaved,result:resultSaved};
