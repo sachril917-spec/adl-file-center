@@ -5,8 +5,8 @@ const BRANCH_CONFIG="__config/branches.json";
 const H={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Methods":"GET,POST,OPTIONS","Access-Control-Allow-Headers":"Content-Type, X-Monitor-Token"};
 const J=(x,s=200)=>new Response(JSON.stringify(x),{status:s,headers:{...H,"Content-Type":"application/json;charset=utf-8","Cache-Control":"no-store"}});
 const clean=x=>String(x||"").trim().replace(/[^\p{L}\p{N}._ -]+/gu,"_").replace(/\s+/g,"_");
-function c(e){return new AwsClient({accessKeyId:e.B2_KEY_ID,secretAccessKey:e.B2_APPLICATION_KEY||e.B2_KUNCI_APLIKASI,service:"s3",region:e.B2_REGION||e.B2_WILAYAH});}
-function u(e,k=""){return e.B2_ENDPOINT.replace(/\/+$/,"")+"/"+(e.B2_BUCKET||e.B2_EMBER)+(k?"/"+k.split("/").map(encodeURIComponent).join("/"):"");}
+function c(e){return new AwsClient({accessKeyId:e.B2_KEY_ID,secretAccessKey:e.B2_APPLICATION_KEY,service:"s3",region:e.B2_REGION});}
+function u(e,k=""){return e.B2_ENDPOINT.replace(/\/+$/,"")+"/"+e.B2_BUCKET+(k?"/"+k.split("/").map(encodeURIComponent).join("/"):"");}
 async function s(e,k,method,body,headers={}){
   const attempts=method==="GET"?3:1;let lastError;
   for(let attempt=0;attempt<attempts;attempt++){
